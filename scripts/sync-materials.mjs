@@ -237,6 +237,7 @@ async function collectLocalItems(drive) {
     const entries = await fs.readdir(LOCAL_MATERIALS_DIR, { withFileTypes: true });
     for (const entry of entries) {
       if (!entry.isFile()) continue;
+      if (entry.name.toLowerCase() === 'readme.md') continue;
       const ext = path.extname(entry.name).toLowerCase();
       if (!SUPPORTED_EXT.has(ext)) continue;
 
