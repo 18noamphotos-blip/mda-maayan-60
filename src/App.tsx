@@ -6,6 +6,7 @@ import { TopicDetailView, type TopicSubTab } from './components/TopicDetailView'
 import { GlossaryView } from './components/GlossaryView';
 import { QuickBiteView } from './components/QuickBiteView';
 import { SyncModal } from './components/SyncModal';
+import { MaterialsModal } from './components/MaterialsModal';
 import { useStudyData } from './hooks/useStudyData';
 import { useStudyProgress } from './hooks/useStudyProgress';
 
@@ -26,6 +27,7 @@ export default function App() {
   const [selectedTopicId, setSelectedTopicId] = useState<string | null>(null);
   const [topicSubTab, setTopicSubTab] = useState<TopicSubTab>('quick');
   const [syncOpen, setSyncOpen] = useState(false);
+  const [materialsOpen, setMaterialsOpen] = useState(false);
 
   const selectedTopic = selectedTopicId
     ? data.topics.find((t) => t.id === selectedTopicId) ?? null
@@ -54,6 +56,7 @@ export default function App() {
         streakDays={progress.streakDays}
         lastUpdated={data.lastUpdated}
         onOpenSync={() => setSyncOpen(true)}
+        onOpenMaterials={() => setMaterialsOpen(true)}
       />
 
       <main className="mx-auto max-w-6xl px-4 pt-6 sm:px-6">
@@ -153,6 +156,10 @@ export default function App() {
         exportCode={exportSyncCode}
         importCode={importSyncCode}
         onReset={resetProgress}
+      />
+      <MaterialsModal
+        open={materialsOpen}
+        onClose={() => setMaterialsOpen(false)}
       />
     </div>
   );

@@ -1,4 +1,4 @@
-import { BookOpen, Flame, Home, Layers, RefreshCw, Zap } from 'lucide-react';
+import { BookOpen, CloudUpload, Flame, Home, Layers, RefreshCw, Zap } from 'lucide-react';
 import { motion } from 'framer-motion';
 import { MdaStarLogo } from './TopicIcon';
 
@@ -10,6 +10,7 @@ interface NavbarProps {
   streakDays: number;
   lastUpdated: string;
   onOpenSync: () => void;
+  onOpenMaterials: () => void;
 }
 
 const NAV_ITEMS: { id: NavTab; label: string; icon: typeof Home }[] = [
@@ -34,6 +35,7 @@ export function Navbar({
   streakDays,
   lastUpdated,
   onOpenSync,
+  onOpenMaterials,
 }: NavbarProps) {
   return (
     <>
@@ -90,22 +92,31 @@ export function Navbar({
           </nav>
 
           {/* Right Status Actions */}
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-1.5 sm:gap-2">
             <div
               title="ימי למידה ברצף"
-              className="flex items-center gap-1.5 rounded-full bg-amber-50 px-3 py-1.5 text-xs font-bold text-amber-700 ring-1 ring-amber-200/70"
+              className="flex items-center gap-1 rounded-full bg-amber-50 px-2.5 py-1.5 text-xs font-bold text-amber-700 ring-1 ring-amber-200/70"
             >
               <Flame className="h-3.5 w-3.5 fill-amber-500 text-amber-500" />
               <span className="tabular-nums">{streakDays}</span>
             </div>
             <button
               type="button"
+              onClick={onOpenMaterials}
+              className="flex items-center gap-1.5 rounded-full bg-red-50 px-3 py-1.5 text-xs font-extrabold text-[#DC1F26] ring-1 ring-red-200/70 transition hover:bg-[#DC1F26] hover:text-white active:scale-95"
+              title="העלאת קובץ חדש או סנכרון מ-Google Drive"
+            >
+              <CloudUpload className="h-3.5 w-3.5" />
+              <span className="hidden sm:inline">הוספת חומר</span>
+            </button>
+            <button
+              type="button"
               onClick={onOpenSync}
-              className="flex items-center gap-1.5 rounded-full border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 shadow-xs transition hover:border-red-200 hover:bg-red-50/40 hover:text-[#DC1F26] active:scale-95"
+              className="flex items-center gap-1.5 rounded-full border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-semibold text-slate-700 shadow-xs transition hover:border-slate-300 hover:bg-slate-50 active:scale-95"
               title="העברת התקדמות בין מחשב, אייפד וטלפון"
             >
               <RefreshCw className="h-3.5 w-3.5" />
-              <span className="hidden sm:inline">סנכרון מכשירים</span>
+              <span className="hidden lg:inline">סנכרון מכשירים</span>
             </button>
           </div>
         </div>

@@ -3,9 +3,6 @@ name: Sync MDA Materials & Deploy to GitHub Pages
 on:
   push:
     branches: [main]
-  schedule:
-    # Checks Google Drive automatically every 30 minutes
-    - cron: '*/30 * * * *'
   workflow_dispatch:
 
 permissions:
@@ -52,6 +49,8 @@ jobs:
           fi
 
       - name: Build production PWA
+        env:
+          VITE_SYNC_BRIDGE_URL: ${{ secrets.SYNC_BRIDGE_URL }}
         run: npm run build
 
       - name: Upload Pages artifact
