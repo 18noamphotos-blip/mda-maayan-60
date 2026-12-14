@@ -5,7 +5,6 @@ import { HomeView } from './components/HomeView';
 import { TopicDetailView, type TopicSubTab } from './components/TopicDetailView';
 import { GlossaryView } from './components/GlossaryView';
 import { QuickBiteView } from './components/QuickBiteView';
-import { SyncModal } from './components/SyncModal';
 import { MaterialsModal } from './components/MaterialsModal';
 import { useStudyData } from './hooks/useStudyData';
 import { useStudyProgress } from './hooks/useStudyProgress';
@@ -18,15 +17,11 @@ export default function App() {
     recordQuizAnswer,
     completeQuizSession,
     toggleTopicSummaryDone,
-    exportSyncCode,
-    importSyncCode,
-    resetProgress,
   } = useStudyProgress();
 
   const [activeTab, setActiveTab] = useState<NavTab>('home');
   const [selectedTopicId, setSelectedTopicId] = useState<string | null>(null);
   const [topicSubTab, setTopicSubTab] = useState<TopicSubTab>('quick');
-  const [syncOpen, setSyncOpen] = useState(false);
   const [materialsOpen, setMaterialsOpen] = useState(false);
 
   const selectedTopic = selectedTopicId
@@ -55,7 +50,6 @@ export default function App() {
         onSelectTab={handleSelectTab}
         streakDays={progress.streakDays}
         lastUpdated={data.lastUpdated}
-        onOpenSync={() => setSyncOpen(true)}
         onOpenMaterials={() => setMaterialsOpen(true)}
       />
 
@@ -150,13 +144,6 @@ export default function App() {
         נבנה באהבה עבור מעיין • {data.courseName} ({data.className}) • מתעדכן אוטומטית מ-Google Drive ע"י Gemini
       </footer>
 
-      <SyncModal
-        open={syncOpen}
-        onClose={() => setSyncOpen(false)}
-        exportCode={exportSyncCode}
-        importCode={importSyncCode}
-        onReset={resetProgress}
-      />
       <MaterialsModal
         open={materialsOpen}
         onClose={() => setMaterialsOpen(false)}

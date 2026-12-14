@@ -1,4 +1,4 @@
-import { BookOpen, CloudUpload, Flame, Home, Layers, RefreshCw, Zap } from 'lucide-react';
+import { BookOpen, CloudUpload, Flame, Home, Layers, Zap } from 'lucide-react';
 import { motion } from 'framer-motion';
 import { MdaStarLogo } from './TopicIcon';
 
@@ -9,7 +9,6 @@ interface NavbarProps {
   onSelectTab: (tab: NavTab) => void;
   streakDays: number;
   lastUpdated: string;
-  onOpenSync: () => void;
   onOpenMaterials: () => void;
 }
 
@@ -34,7 +33,6 @@ export function Navbar({
   onSelectTab,
   streakDays,
   lastUpdated,
-  onOpenSync,
   onOpenMaterials,
 }: NavbarProps) {
   return (
@@ -107,16 +105,7 @@ export function Navbar({
               title="העלאת קובץ חדש או סנכרון מ-Google Drive"
             >
               <CloudUpload className="h-3.5 w-3.5" />
-              <span className="hidden sm:inline">הוספת חומר</span>
-            </button>
-            <button
-              type="button"
-              onClick={onOpenSync}
-              className="flex items-center gap-1.5 rounded-full border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-semibold text-slate-700 shadow-xs transition hover:border-slate-300 hover:bg-slate-50 active:scale-95"
-              title="העברת התקדמות בין מחשב, אייפד וטלפון"
-            >
-              <RefreshCw className="h-3.5 w-3.5" />
-              <span className="hidden lg:inline">סנכרון מכשירים</span>
+              <span>הוספת חומר</span>
             </button>
           </div>
         </div>
