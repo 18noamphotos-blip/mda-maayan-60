@@ -1,0 +1,19 @@
+{
+  "name": "מד\"א קורס 60 - מרכז הלמידה של מעיין",
+  "short_name": "מד\"א 60",
+  "description": "סיכומים, תקצירים, כרטיסיות ובוחנים במנות קצרות לקורס 60 של מד\"א - כיתת היפוקסמיה",
+  "start_url": "./",
+  "display": "standalone",
+  "background_color": "#F8FAFC",
+  "theme_color": "#DC1F26",
+  "lang": "he",
+  "dir": "rtl",
+  "icons": [
+    {
+      "src": "./favicon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}

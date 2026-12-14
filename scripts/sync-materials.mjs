@@ -1,0 +1,555 @@
+/**
+ * Automated MDA Course 60 Material Ingestion & Sync Pipeline
+ * ----------------------------------------------------------
+ * 1. Reads new or modified study files from:
+ *    - Google Drive folder (when GOOGLE_DRIVE_FOLDER_ID + GOOGLE_SERVICE_ACCOUNT_JSON are set)
+ *    - Local `./materials/` directory (PDF, DOCX, TXT, MD, JPG, PNG, and `.url` Google Docs shortcuts)
+ * 2. Tracks content hashes in `data/sync-manifest.json` so only NEW or UPDATED files are sent to Gemini.
+ * 3. Uses the official `@google/genai` SDK (`interactions.create` + `gemini-4-hydrogen`) with
+ *    Structured JSON Output to classify each file into an MDA Course 60 topic (or create a new topic)
+ *    and merge summaries, quick cheat-sheets, flashcards, bite-sized quizzes, and glossary terms.
+ * 4. Writes the updated live database to `public/data/study-data.json`.
+ */
+
+import crypto from 'node:crypto';
+import fs from 'node:fs/promises';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { GoogleGenAI } from '@google/genai';
+import { google } from 'googleapis';
+import mammoth from 'mammoth';
+
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
+const ROOT = path.resolve(__dirname, '..');
+const STUDY_DATA_PATH = path.join(ROOT, 'public', 'data', 'study-data.json');
+const MANIFEST_PATH = path.join(ROOT, 'data', 'sync-manifest.json');
+const LOCAL_MATERIALS_DIR = path.join(ROOT, 'materials');
+const GEMINI_MODEL = process.env.GEMINI_MODEL || 'gemini-4-hydrogen';
+
+const SUPPORTED_EXT = new Set(['.pdf', '.docx', '.txt', '.md', '.jpg', '.jpeg', '.png', '.webp', '.url']);
+
+const RESPONSE_SCHEMA = {
+  type: 'object',
+  properties: {
+    action: {
+      type: 'string',
+      enum: ['merge_existing', 'create_new', 'glossary_only'],
+    },
+    targetTopicId: { type: 'string' },
+    newTopicMeta: {
+      type: 'object',
+      properties: {
+        title: { type: 'string' },
+        shortTitle: { type: 'string' },
+        subtitle: { type: 'string' },
+        icon: {
+          type: 'string',
+          enum: ['dna', 'heart-pulse', 'stethoscope', 'shield-alert', 'brain', 'heart', 'wind', 'activity'],
+        },
+        accentColor: { type: 'string' },
+        estimatedMinutes: { type: 'number' },
+      },
+    },
+    quickSummaryUpdates: {
+      type: 'object',
+      properties: {
+        keyNumbers: {
+          type: 'array',
+          items: {
+            type: 'object',
+            properties: {
+              label: { type: 'string' },
+              value: { type: 'string' },
+              emphasis: { type: 'boolean' },
+            },
+            required: ['label', 'value'],
+          },
+        },
+        mustRemember: { type: 'array', items: { type: 'string' } },
+        mnemonics: {
+          type: 'array',
+          items: {
+            type: 'object',
+            properties: {
+              code: { type: 'string' },
+              meaning: { type: 'string' },
+            },
+            required: ['code', 'meaning'],
+          },
+        },
+      },
+    },
+    newSections: {
+      type: 'array',
+      items: {
+        type: 'object',
+        properties: {
+          id: { type: 'string' },
+          heading: { type: 'string' },
+          badge: { type: 'string' },
+          body: { type: 'string' },
+          bullets: { type: 'array', items: { type: 'string' } },
+          table: {
+            type: 'object',
+            properties: {
+              headers: { type: 'array', items: { type: 'string' } },
+              rows: { type: 'array', items: { type: 'array', items: { type: 'string' } } },
+            },
+          },
+          highlight: {
+            type: 'object',
+            properties: {
+              type: { type: 'string', enum: ['exam', 'warning', 'mnemonic', 'tip'] },
+              title: { type: 'string' },
+              text: { type: 'string' },
+            },
+          },
+        },
+        required: ['id', 'heading'],
+      },
+    },
+    newFlashcards: {
+      type: 'array',
+      items: {
+        type: 'object',
+        properties: {
+          front: { type: 'string' },
+          back: { type: 'string' },
+          tag: { type: 'string' },
+        },
+        required: ['front', 'back'],
+      },
+    },
+    newQuizQuestions: {
+      type: 'array',
+      items: {
+        type: 'object',
+        properties: {
+          question: { type: 'string' },
+          options: { type: 'array', items: { type: 'string' } },
+          correctIndex: { type: 'number' },
+          explanation: { type: 'string' },
+          difficulty: { type: 'string', enum: ['easy', 'medium', 'exam'] },
+        },
+        required: ['question', 'options', 'correctIndex', 'explanation', 'difficulty'],
+      },
+    },
+    newGlossaryTerms: {
+      type: 'array',
+      items: {
+        type: 'object',
+        properties: {
+          term: { type: 'string' },
+          english: { type: 'string' },
+          definition: { type: 'string' },
+          category: { type: 'string' },
+        },
+        required: ['term', 'definition', 'category'],
+      },
+    },
+  },
+  required: ['action', 'targetTopicId'],
+};
+
+function sha256(buf) {
+  return crypto.createHash('sha256').update(buf).digest('hex');
+}
+
+async function readJsonSafe(filePath, fallback) {
+  try {
+    return JSON.parse(await fs.readFile(filePath, 'utf8'));
+  } catch {
+    return fallback;
+  }
+}
+
+function getMimeType(filename) {
+  const ext = path.extname(filename).toLowerCase();
+  if (ext === '.pdf') return 'application/pdf';
+  if (ext === '.jpg' || ext === '.jpeg') return 'image/jpeg';
+  if (ext === '.png') return 'image/png';
+  if (ext === '.webp') return 'image/webp';
+  if (ext === '.docx') return 'application/vnd.openxmlformats-officedocument.wordprocessingml.document';
+  return 'text/plain';
+}
+
+function createDriveClient() {
+  const rawCreds = process.env.GOOGLE_SERVICE_ACCOUNT_JSON;
+  if (!rawCreds) return null;
+  const credentials = JSON.parse(rawCreds);
+  const auth = new google.auth.GoogleAuth({
+    credentials,
+    scopes: ['https://www.googleapis.com/auth/drive.readonly'],
+  });
+  return google.drive({ version: 'v3', auth });
+}
+
+async function collectDriveItems(drive, folderId) {
+  const items = [];
+  const res = await drive.files.list({
+    q: `'${folderId}' in parents and trashed = false`,
+    fields: 'files(id, name, mimeType, modifiedTime, md5Checksum)',
+    pageSize: 100,
+  });
+
+  for (const file of res.data.files || []) {
+    if (file.mimeType === 'application/vnd.google-apps.folder') continue;
+
+    if (file.mimeType === 'application/vnd.google-apps.document') {
+      const exported = await drive.files.export(
+        { fileId: file.id, mimeType: 'text/plain' },
+        { responseType: 'arraybuffer' },
+      );
+      const buffer = Buffer.from(exported.data);
+      items.push({
+        sourceKey: `gdrive:${file.id}`,
+        name: `${file.name} (Google Doc)`,
+        mimeType: 'text/plain',
+        buffer,
+        hash: sha256(buffer),
+      });
+    } else if (
+      file.mimeType === 'application/pdf' ||
+      file.mimeType?.startsWith('image/') ||
+      file.mimeType === 'application/vnd.openxmlformats-officedocument.wordprocessingml.document' ||
+      file.mimeType === 'text/plain'
+    ) {
+      const dl = await drive.files.get(
+        { fileId: file.id, alt: 'media' },
+        { responseType: 'arraybuffer' },
+      );
+      const buffer = Buffer.from(dl.data);
+      items.push({
+        sourceKey: `gdrive:${file.id}`,
+        name: file.name,
+        mimeType: file.mimeType,
+        buffer,
+        hash: file.md5Checksum || sha256(buffer),
+      });
+    }
+  }
+  return items;
+}
+
+async function collectLocalItems(drive) {
+  const items = [];
+  try {
+    const entries = await fs.readdir(LOCAL_MATERIALS_DIR, { withFileTypes: true });
+    for (const entry of entries) {
+      if (!entry.isFile()) continue;
+      const ext = path.extname(entry.name).toLowerCase();
+      if (!SUPPORTED_EXT.has(ext)) continue;
+
+      const fullPath = path.join(LOCAL_MATERIALS_DIR, entry.name);
+      if (ext === '.url') {
+        const text = await fs.readFile(fullPath, 'utf8');
+        const match = text.match(/docs\.google\.com\/document\/d\/([a-zA-Z0-9_-]+)/);
+        if (match && drive) {
+          const docId = match[1];
+          const exported = await drive.files.export(
+            { fileId: docId, mimeType: 'text/plain' },
+            { responseType: 'arraybuffer' },
+          );
+          const buffer = Buffer.from(exported.data);
+          items.push({
+            sourceKey: `gdoc-url:${docId}`,
+            name: `${entry.name} (Google Doc)`,
+            mimeType: 'text/plain',
+            buffer,
+            hash: sha256(buffer),
+          });
+        }
+        continue;
+      }
+
+      const buffer = await fs.readFile(fullPath);
+      items.push({
+        sourceKey: `local:${entry.name}`,
+        name: entry.name,
+        mimeType: getMimeType(entry.name),
+        buffer,
+        hash: sha256(buffer),
+      });
+    }
+  } catch {
+    // materials/ directory is optional
+  }
+  return items;
+}
+
+async function buildGeminiInput(item, db) {
+  const topicCatalog = db.topics.map((t) => ({
+    id: t.id,
+    title: t.title,
+    subtitle: t.subtitle,
+  }));
+
+  const prompt = [
+    'אתה מומחה להדרכת קורס 60 של מגן דוד אדום (מד"א) בישראל, שבונה תוכן לימודי מדויק ונגיש לנערה בת 14 (מעיין, כיתת היפוקסמיה).',
+    'כללי ברזל:',
+    '1. כתוב בעברית תקינה, ברורה ומדויקת לפי פרוטוקולי מד"א קורס 60 בלבד — אל תמציא מידע רפואי שלא מופיע בקובץ.',
+    '2. שייך את הקובץ לאחד הנושאים הקיימים (action="merge_existing") או צור נושא חדש (action="create_new") אם מדובר בנושא חדש לגמרי בקורס, או glossary_only אם זה קובץ מושגים בלבד.',
+    '3. הפק אך ורק תוספות איכותיות: מספרים חשובים לתקציר, נקודות ברזל, סעיפי סיכום, 4-8 כרטיסיות שינון, 4-6 שאלות בוחן עם 4 אפשרויות והסבר קצר, ומושגים חדשים למילון.',
+    `שם הקובץ החדש: ${item.name}`,
+    `נושאים קיימים באתר: ${JSON.stringify(topicCatalog)}`,
+  ].join('\n');
+
+  if (item.mimeType === 'application/vnd.openxmlformats-officedocument.wordprocessingml.document') {
+    const extracted = await mammoth.extractRawText({ buffer: item.buffer });
+    return `${prompt}\n\nתוכן המסמך:\n${extracted.value}`;
+  }
+
+  if (item.mimeType === 'text/plain') {
+    return `${prompt}\n\nתוכן המסמך:\n${item.buffer.toString('utf8')}`;
+  }
+
+  const base64Data = item.buffer.toString('base64');
+  if (item.mimeType.startsWith('image/')) {
+    return [
+      { type: 'text', text: prompt },
+      { type: 'image', mime_type: item.mimeType, data: base64Data },
+    ];
+  }
+
+  // PDF document input
+  return [
+    { type: 'text', text: prompt },
+    { type: 'document', mime_type: 'application/pdf', data: base64Data },
+  ];
+}
+
+function mergeDeltaIntoDb(db, delta, sourceName) {
+  let topic = db.topics.find((t) => t.id === delta.targetTopicId);
+
+  if (!topic && delta.action === 'create_new' && delta.newTopicMeta) {
+    topic = {
+      id: delta.targetTopicId,
+      order: db.topics.length + 1,
+      title: delta.newTopicMeta.title || delta.targetTopicId,
+      shortTitle: delta.newTopicMeta.shortTitle || delta.newTopicMeta.title || delta.targetTopicId,
+      subtitle: delta.newTopicMeta.subtitle || 'חומר לימוד חדש מקורס 60',
+      icon: delta.newTopicMeta.icon || 'activity',
+      accentColor: delta.newTopicMeta.accentColor || '#DC1F26',
+      estimatedMinutes: delta.newTopicMeta.estimatedMinutes || 8,
+      sources: [sourceName],
+      quickSummary: {
+        intro: delta.newTopicMeta.subtitle || '',
+        keyNumbers: [],
+        mustRemember: [],
+        mnemonics: [],
+      },
+      fullSummary: [],
+      flashcards: [],
+      quiz: [],
+    };
+    db.topics.push(topic);
+  }
+
+  if (topic) {
+    if (!topic.sources.includes(sourceName)) {
+      topic.sources.push(sourceName);
+    }
+
+    if (delta.quickSummaryUpdates?.keyNumbers?.length) {
+      const existingLabels = new Set(topic.quickSummary.keyNumbers.map((k) => k.label));
+      for (const kn of delta.quickSummaryUpdates.keyNumbers) {
+        if (!existingLabels.has(kn.label)) {
+          topic.quickSummary.keyNumbers.push(kn);
+        }
+      }
+    }
+
+    if (delta.quickSummaryUpdates?.mustRemember?.length) {
+      const existing = new Set(topic.quickSummary.mustRemember);
+      for (const m of delta.quickSummaryUpdates.mustRemember) {
+        if (!existing.has(m)) topic.quickSummary.mustRemember.push(m);
+      }
+    }
+
+    if (delta.quickSummaryUpdates?.mnemonics?.length) {
+      topic.quickSummary.mnemonics = topic.quickSummary.mnemonics || [];
+      const existingCodes = new Set(topic.quickSummary.mnemonics.map((m) => m.code));
+      for (const mn of delta.quickSummaryUpdates.mnemonics) {
+        if (!existingCodes.has(mn.code)) topic.quickSummary.mnemonics.push(mn);
+      }
+    }
+
+    if (delta.newSections?.length) {
+      const existingHeadings = new Set(topic.fullSummary.map((s) => s.heading));
+      for (const sec of delta.newSections) {
+        if (!existingHeadings.has(sec.heading)) {
+          topic.fullSummary.push({
+            ...sec,
+            id: `${topic.id}-auto-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+          });
+        }
+      }
+    }
+
+    if (delta.newFlashcards?.length) {
+      const existingFronts = new Set(topic.flashcards.map((c) => c.front));
+      for (const fc of delta.newFlashcards) {
+        if (!existingFronts.has(fc.front)) {
+          topic.flashcards.push({
+            id: `fc-${topic.id}-auto-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+            topicId: topic.id,
+            front: fc.front,
+            back: fc.back,
+            tag: fc.tag || 'עדכון חדש',
+          });
+        }
+      }
+    }
+
+    if (delta.newQuizQuestions?.length) {
+      const existingQs = new Set(topic.quiz.map((q) => q.question));
+      for (const q of delta.newQuizQuestions) {
+        if (!existingQs.has(q.question) && Array.isArray(q.options) && q.options.length >= 2) {
+          topic.quiz.push({
+            id: `q-${topic.id}-auto-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+            topicId: topic.id,
+            question: q.question,
+            options: q.options,
+            correctIndex: Math.min(Math.max(0, q.correctIndex), q.options.length - 1),
+            explanation: q.explanation,
+            difficulty: q.difficulty || 'medium',
+          });
+        }
+      }
+    }
+  }
+
+  if (delta.newGlossaryTerms?.length) {
+    const existingTerms = new Set(db.glossary.map((g) => g.term.trim()));
+    for (const term of delta.newGlossaryTerms) {
+      if (!existingTerms.has(term.term.trim())) {
+        db.glossary.push({
+          id: `g-auto-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+          term: term.term,
+          english: term.english,
+          definition: term.definition,
+          topicId: topic?.id || 'intro-anatomy',
+          category: term.category || 'מושגים חדשים',
+        });
+        existingTerms.add(term.term.trim());
+      }
+    }
+  }
+}
+
+async function main() {
+  const db = await readJsonSafe(STUDY_DATA_PATH, null);
+  if (!db) {
+    console.error('Missing public/data/study-data.json. Run seed export first.');
+    process.exit(1);
+  }
+
+  const manifest = await readJsonSafe(MANIFEST_PATH, { files: {} });
+  const drive = createDriveClient();
+  const folderId = process.env.GOOGLE_DRIVE_FOLDER_ID;
+
+  const discovered = [];
+  if (drive && folderId) {
+    console.log(`Scanning Google Drive folder: ${folderId}`);
+    discovered.push(...(await collectDriveItems(drive, folderId)));
+  } else {
+    console.log('Google Drive secrets not configured — scanning local ./materials folder only.');
+  }
+
+  // Also check live shared Google Docs (e.g. class glossary doc) if configured
+  const liveDocIds = (process.env.LIVE_GOOGLE_DOCS_IDS || '')
+    .split(',')
+    .map((s) => s.trim())
+    .filter(Boolean);
+  if (drive && liveDocIds.length > 0) {
+    for (const docId of liveDocIds) {
+      try {
+        const meta = await drive.files.get({ fileId: docId, fields: 'name' });
+        const exported = await drive.files.export(
+          { fileId: docId, mimeType: 'text/plain' },
+          { responseType: 'arraybuffer' },
+        );
+        const buffer = Buffer.from(exported.data);
+        discovered.push({
+          sourceKey: `live-gdoc:${docId}`,
+          name: `${meta.data.name || docId} (Google Doc מתעדכן)`,
+          mimeType: 'text/plain',
+          buffer,
+          hash: sha256(buffer),
+        });
+      } catch (e) {
+        console.warn(`Could not read live Google Doc ${docId}:`, e.message);
+      }
+    }
+  }
+
+  discovered.push(...(await collectLocalItems(drive)));
+
+  const changedItems = discovered.filter(
+    (item) => manifest.files[item.sourceKey]?.hash !== item.hash,
+  );
+
+  if (changedItems.length === 0) {
+    console.log('All study materials are already up to date. Zero Gemini tokens spent.');
+    return;
+  }
+
+  const apiKey = process.env.GEMINI_API_KEY || process.env.GOOGLE_API_KEY;
+  if (!apiKey) {
+    console.warn(`Found ${changedItems.length} new/updated files, but GEMINI_API_KEY is missing. Skipping AI sync.`);
+    return;
+  }
+
+  const ai = new GoogleGenAI({ apiKey });
+  let updatedCount = 0;
+
+  for (const item of changedItems) {
+    console.log(`Processing with ${GEMINI_MODEL}: ${item.name}`);
+    const input = await buildGeminiInput(item, db);
+    const interaction = await ai.interactions.create({
+      model: GEMINI_MODEL,
+      input,
+      response_format: {
+        type: 'text',
+        mime_type: 'application/json',
+        schema: RESPONSE_SCHEMA,
+      },
+    });
+
+    const rawText = interaction.output_text;
+    if (!rawText) {
+      console.warn(`Empty output for ${item.name}, skipping.`);
+      continue;
+    }
+
+    const delta = JSON.parse(rawText);
+    const isNew = delta.action === 'create_new' && !db.topics.some((t) => t.id === delta.targetTopicId);
+    mergeDeltaIntoDb(db, delta, item.name);
+    console.log(
+      `  -> Smart Catalog action: ${delta.action} (${isNew ? 'CREATED NEW TOPIC' : 'ENRICHED EXISTING'}) -> ${delta.targetTopicId}`,
+    );
+
+    manifest.files[item.sourceKey] = {
+      name: item.name,
+      hash: item.hash,
+      processedAt: new Date().toISOString(),
+    };
+    updatedCount++;
+  }
+
+  if (updatedCount > 0) {
+    db.lastUpdated = new Date().toISOString();
+    db.sourceFilesCount = Math.max(db.sourceFilesCount, Object.keys(manifest.files).length);
+
+    await fs.mkdir(path.dirname(STUDY_DATA_PATH), { recursive: true });
+    await fs.mkdir(path.dirname(MANIFEST_PATH), { recursive: true });
+    await fs.writeFile(STUDY_DATA_PATH, JSON.stringify(db, null, 2), 'utf8');
+    await fs.writeFile(MANIFEST_PATH, JSON.stringify(manifest, null, 2), 'utf8');
+    console.log(`Successfully synced ${updatedCount} new/updated file(s) into study-data.json!`);
+  }
+}
+
+main().catch((err) => {
+  console.error('Sync failed:', err);
+  process.exit(1);
+});

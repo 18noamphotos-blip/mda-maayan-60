@@ -1,0 +1,71 @@
+name: Sync MDA Materials & Deploy to GitHub Pages
+
+on:
+  push:
+    branches: [main]
+  schedule:
+    # Checks Google Drive automatically every 30 minutes
+    - cron: '*/30 * * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages-and-sync
+  cancel-in-progress: false
+
+jobs:
+  sync-and-build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Sync new files from Google Drive & materials/ with Gemini
+        env:
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          GOOGLE_DRIVE_FOLDER_ID: ${{ secrets.GOOGLE_DRIVE_FOLDER_ID }}
+          GOOGLE_SERVICE_ACCOUNT_JSON: ${{ secrets.GOOGLE_SERVICE_ACCOUNT_JSON }}
+          LIVE_GOOGLE_DOCS_IDS: ${{ secrets.LIVE_GOOGLE_DOCS_IDS }}
+        run: npm run sync:materials
+
+      - name: Commit updated study data if changed
+        run: |
+          if [[ -n "$(git status --porcelain public/data/study-data.json data/sync-manifest.json)" ]]; then
+            git config user.name "MDA Auto-Sync Bot"
+            git config user.email "actions@github.com"
+            git add public/data/study-data.json data/sync-manifest.json
+            git commit -m "chore(content): auto-sync new MDA materials via Gemini [skip ci]"
+            git push
+          fi
+
+      - name: Build production PWA
+        run: npm run build
+
+      - name: Upload Pages artifact
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: ./dist
+
+  deploy:
+    needs: sync-and-build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4
