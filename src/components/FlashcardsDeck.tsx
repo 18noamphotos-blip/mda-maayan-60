@@ -254,7 +254,7 @@ export function FlashcardsDeck({
                         {current.tag ?? 'שאלה'}
                       </span>
                       {cardStatus[current.id] === 'known' && (
-                        <span className="rounded-full bg-emerald-50 px-2.5 py-0.5 text-[11px] font-bold text-emerald-700">
+                        <span className="rounded-full bg-emerald-50 px-2.5 py-0.5 text-xs font-bold text-emerald-800">
                           שולטת ✓
                         </span>
                       )}
@@ -266,7 +266,7 @@ export function FlashcardsDeck({
                       </p>
                     </div>
 
-                    <div className="text-center text-xs font-semibold text-slate-400">
+                    <div className="text-center text-xs font-semibold text-slate-600">
                       הקישי להפיכת הכרטיסייה ולצפייה בתשובה
                     </div>
                   </div>

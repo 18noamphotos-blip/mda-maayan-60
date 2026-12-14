@@ -1,21 +1,30 @@
 /**
  * Google Apps Script Bridge — MDA Course 60 (Maayan)
  * --------------------------------------------------
- * Paste this file into https://script.google.com (under 18noam.photos@gmail.com)
+ * Paste this file into https://script.google.com (under your Drive owner account)
  *
  * Security:
- *   NONE of your secrets (PIN, GitHub Token) live in the public website or GitHub repo.
- *   Set these 3 Script Properties inside Project Settings -> Script Properties:
- *     1. SYNC_PIN        = <4-digit secret PIN>
- *     2. GITHUB_TOKEN    = <Fine-Grained PAT for 18noamphotos-blip/mda-maayan-60 (Contents: Read & Write)>
- *     3. DRIVE_FOLDER_ID = <Private Google Drive Folder ID>
- *   Optional:
- *     4. LIVE_GDOC_ID    = 12Kw5f83AZXCZdy9QYPc2EKnzkJpjOcJG0tL0xB640WE
+ *   - ZERO secrets (PIN, GitHub Token, Folder ID) are stored in the public website or repo.
+ *   - Server-side brute-force lockout: 5 wrong PIN attempts -> 15-minute lockout (CacheService).
+ *   - Server-side file size limit: 14 MB max per upload.
+ *
+ * Required Script Properties (Project Settings -> Script Properties):
+ *   1. SYNC_PIN        = <6-8+ character secret PIN/passcode>
+ *   2. GITHUB_TOKEN    = <Fine-Grained PAT for mda-maayan-60 (Contents: Read & Write)>
+ *   3. DRIVE_FOLDER_ID = <Private Google Drive Folder ID>
+ * Optional Script Property:
+ *   4. LIVE_GDOC_ID    = <Live Class Glossary Google Doc ID>
  */
 
 const GITHUB_OWNER = '18noamphotos-blip';
 const GITHUB_REPO = 'mda-maayan-60';
 const GITHUB_BRANCH = 'main';
+
+const MAX_UPLOAD_BYTES = 14 * 1024 * 1024; // 14 MB
+const MAX_FAILED_ATTEMPTS = 5;
+const LOCKOUT_SECONDS = 15 * 60; // 15 minutes
+const LOCKOUT_KEY = 'PIN_LOCKED_UNTIL';
+const FAIL_COUNT_KEY = 'PIN_FAIL_COUNT';
 
 const SUPPORTED_MIMES = {
   'application/pdf': '.pdf',
@@ -33,8 +42,8 @@ function getConfig_() {
   return {
     pin: (props.getProperty('SYNC_PIN') || '').trim(),
     githubToken: (props.getProperty('GITHUB_TOKEN') || '').trim(),
-    folderId: (props.getProperty('DRIVE_FOLDER_ID') || '1HiIxz3u2GAUEvHLaCOSipTM747vFMIJ2').trim(),
-    liveGdocId: (props.getProperty('LIVE_GDOC_ID') || '12Kw5f83AZXCZdy9QYPc2EKnzkJpjOcJG0tL0xB640WE').trim(),
+    folderId: (props.getProperty('DRIVE_FOLDER_ID') || '').trim(),
+    liveGdocId: (props.getProperty('LIVE_GDOC_ID') || '').trim(),
     props: props,
   };
 }
@@ -52,20 +61,48 @@ function doGet() {
 function doPost(e) {
   try {
     const cfg = getConfig_();
-    if (!cfg.pin || !cfg.githubToken) {
+    if (!cfg.pin || !cfg.githubToken || !cfg.folderId) {
       return jsonResponse_({
         ok: false,
-        error: 'הגשר עדיין לא הוגדר במלואו (חסרים SYNC_PIN או GITHUB_TOKEN ב-Script Properties).',
+        error: 'הגשר עדיין לא הוגדר במלואו (ודאו ש-SYNC_PIN, GITHUB_TOKEN ו-DRIVE_FOLDER_ID שמורים ב-Script Properties).',
+      });
+    }
+
+    const cache = CacheService.getScriptCache();
+    const lockedUntil = Number(cache.get(LOCKOUT_KEY) || '0');
+    if (lockedUntil && Date.now() < lockedUntil) {
+      const minsLeft = Math.max(1, Math.ceil((lockedUntil - Date.now()) / 60000));
+      return jsonResponse_({
+        ok: false,
+        error: 'בוצעו יותר מדי ניסיונות שגויים. נסי שוב בעוד ' + minsLeft + ' דקות.',
       });
     }
 
     const body = JSON.parse((e && e.postData && e.postData.contents) || '{}');
     const providedPin = String(body.pin || '').trim();
 
-    // Server-side PIN validation — never stored in website HTML/JS!
+    // Server-side PIN validation with rate-limiting lockout
     if (providedPin !== cfg.pin) {
-      return jsonResponse_({ ok: false, error: 'קוד הגישה שגוי.' });
+      const fails = Number(cache.get(FAIL_COUNT_KEY) || '0') + 1;
+      if (fails >= MAX_FAILED_ATTEMPTS) {
+        const until = Date.now() + LOCKOUT_SECONDS * 1000;
+        cache.put(LOCKOUT_KEY, String(until), LOCKOUT_SECONDS);
+        cache.remove(FAIL_COUNT_KEY);
+        return jsonResponse_({
+          ok: false,
+          error: '5 ניסיונות שגויים — הגישה נחסמה אוטומטית ל-15 דקות.',
+        });
+      }
+      cache.put(FAIL_COUNT_KEY, String(fails), LOCKOUT_SECONDS);
+      return jsonResponse_({
+        ok: false,
+        error: 'קוד הגישה שגוי (נותרו ' + (MAX_FAILED_ATTEMPTS - fails) + ' ניסיונות).',
+      });
     }
+
+    // Valid PIN — reset failed counter
+    cache.remove(FAIL_COUNT_KEY);
+    cache.remove(LOCKOUT_KEY);
 
     if (body.action === 'upload') {
       return jsonResponse_(handleDirectUpload_(cfg, body));
@@ -95,15 +132,24 @@ function sanitizeFileName_(name, fallbackExt) {
 function handleDirectUpload_(cfg, body) {
   const rawName = body.fileName || 'study-file';
   const mimeType = body.mimeType || 'application/octet-stream';
-  const base64Data = body.base64Data || '';
+  const base64Data = String(body.base64Data || '');
 
   if (!base64Data) {
     return { ok: false, error: 'לא התקבל תוכן קובץ.' };
   }
 
+  // Server-side size guard before base64 decode
+  if (base64Data.length > Math.ceil(MAX_UPLOAD_BYTES * 1.4)) {
+    return { ok: false, error: 'הקובץ חורג ממגבלת הגודל המותרת (14MB).' };
+  }
+
+  const bytes = Utilities.base64Decode(base64Data);
+  if (bytes.length > MAX_UPLOAD_BYTES) {
+    return { ok: false, error: 'הקובץ חורג ממגבלת הגודל המותרת (14MB).' };
+  }
+
   const fallbackExt = SUPPORTED_MIMES[mimeType] || '';
   const safeName = sanitizeFileName_(rawName, fallbackExt);
-  const bytes = Utilities.base64Decode(base64Data);
   const blob = Utilities.newBlob(bytes, mimeType, safeName);
 
   // 1. Save a backup copy into the private Google Drive folder
@@ -111,7 +157,12 @@ function handleDirectUpload_(cfg, body) {
   const driveFile = folder.createFile(blob);
 
   // 2. Push straight to GitHub materials/ (automatically triggers Gemini + deploy!)
-  const pushedPath = pushBytesToGitHub_(cfg.githubToken, safeName, bytes, 'Add study file from app: ' + safeName);
+  const pushedPath = pushBytesToGitHub_(
+    cfg.githubToken,
+    safeName,
+    bytes,
+    'Add study file from app: ' + safeName,
+  );
 
   // 3. Mark this Drive file as already synced so sync_drive won't re-upload it
   const syncedMap = JSON.parse(cfg.props.getProperty('SYNCED_DRIVE_MAP') || '{}');
@@ -128,7 +179,7 @@ function handleDirectUpload_(cfg, body) {
 }
 
 /**
- * Can be called either via Web App button OR via an optional 10-min Google time trigger!
+ * Can be called either via Web App button OR via an optional 10-min Google time trigger.
  */
 function syncDriveToGitHub() {
   const cfg = getConfig_();
@@ -147,6 +198,7 @@ function syncDriveToGitHubInternal_(cfg) {
     const file = files.next();
     const mime = file.getMimeType();
     if (!SUPPORTED_MIMES[mime]) continue;
+    if (file.getSize() > MAX_UPLOAD_BYTES) continue;
 
     const id = file.getId();
     const updatedMs = file.getLastUpdated().getTime();
@@ -169,7 +221,7 @@ function syncDriveToGitHubInternal_(cfg) {
     uploaded.push(fileName);
   }
 
-  // Also check live class glossary Google Doc if accessible
+  // Also check live class glossary Google Doc if configured in Script Properties
   if (cfg.liveGdocId) {
     try {
       const docFile = DriveApp.getFileById(cfg.liveGdocId);
@@ -224,7 +276,6 @@ function pushBytesToGitHub_(token, fileName, bytes, commitMessage) {
     'X-GitHub-Api-Version': '2022-11-28',
   };
 
-  // Check if file already exists to include its sha for clean overwrite
   let existingSha = null;
   const getResp = UrlFetchApp.fetch(apiUrl + '?ref=' + GITHUB_BRANCH, {
     method: 'get',

@@ -123,7 +123,7 @@ export function QuizEngine({
                 <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-[#DC1F26] text-white shadow-sm">
                   <Zap className="h-5 w-5" />
                 </span>
-                <span className="rounded-full bg-white px-2.5 py-0.5 text-[11px] font-bold text-[#DC1F26] ring-1 ring-red-100">
+                <span className="rounded-full bg-white px-2.5 py-0.5 text-xs font-bold text-red-700 ring-1 ring-red-200">
                   מומלץ • 2 דק׳
                 </span>
               </div>
@@ -145,7 +145,7 @@ export function QuizEngine({
                 <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-slate-900 text-white">
                   <Target className="h-5 w-5" />
                 </span>
-                <span className="rounded-full bg-slate-100 px-2.5 py-0.5 text-[11px] font-bold text-slate-600">
+                <span className="rounded-full bg-slate-100 px-2.5 py-0.5 text-xs font-bold text-slate-700">
                   {questions.length} שאלות
                 </span>
               </div>
@@ -265,7 +265,7 @@ export function QuizEngine({
           </span>
           <span className="flex items-center gap-2">
             {currentQuestion.difficulty === 'exam' && (
-              <span className="rounded-full bg-red-50 px-2.5 py-0.5 text-[11px] font-bold text-[#DC1F26]">
+              <span className="rounded-full bg-red-50 px-2.5 py-0.5 text-xs font-bold text-red-700">
                 שאלת מבחן מד"א
               </span>
             )}

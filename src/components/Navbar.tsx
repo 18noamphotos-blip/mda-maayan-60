@@ -43,20 +43,21 @@ export function Navbar({
           <button
             type="button"
             onClick={() => onSelectTab('home')}
-            className="flex items-center gap-3 text-right transition-transform active:scale-95"
+            className="flex min-w-0 items-center gap-2.5 text-right transition-transform active:scale-95 sm:gap-3"
           >
-            <MdaStarLogo className="h-10 w-10 shrink-0 drop-shadow-sm" />
-            <div>
-              <div className="flex items-center gap-2">
-                <span className="text-base font-extrabold tracking-tight text-slate-900 sm:text-lg">
+            <MdaStarLogo className="h-9 w-9 shrink-0 drop-shadow-sm sm:h-10 sm:w-10" />
+            <div className="min-w-0">
+              <div className="flex items-center gap-1.5 sm:gap-2">
+                <span className="whitespace-nowrap text-sm font-extrabold tracking-tight text-slate-900 sm:text-lg">
                   מד"א קורס 60
                 </span>
-                <span className="rounded-full bg-red-50 px-2 py-0.5 text-[11px] font-bold text-[#DC1F26] ring-1 ring-red-100">
+                <span className="shrink-0 whitespace-nowrap rounded-full bg-red-50 px-2 py-0.5 text-xs font-bold text-red-700 ring-1 ring-red-200/80">
                   מעיין
                 </span>
               </div>
-              <p className="text-[11px] font-medium text-slate-500">
-                כיתת היפוקסמיה • עודכן {formatHebrewDate(lastUpdated)}
+              <p className="truncate text-xs font-medium text-slate-600">
+                כיתת היפוקסמיה
+                <span className="hidden sm:inline"> • עודכן {formatHebrewDate(lastUpdated)}</span>
               </p>
             </div>
           </button>
@@ -90,21 +91,22 @@ export function Navbar({
           </nav>
 
           {/* Right Status Actions */}
-          <div className="flex items-center gap-1.5 sm:gap-2">
+          <div className="flex shrink-0 items-center gap-1.5 sm:gap-2">
             <div
               title="ימי למידה ברצף"
-              className="flex items-center gap-1 rounded-full bg-amber-50 px-2.5 py-1.5 text-xs font-bold text-amber-700 ring-1 ring-amber-200/70"
+              aria-label={`ימי למידה ברצף: ${streakDays}`}
+              className="flex min-h-[40px] items-center gap-1 rounded-full bg-amber-50 px-2.5 py-1.5 text-xs font-bold text-amber-800 ring-1 ring-amber-200/80"
             >
-              <Flame className="h-3.5 w-3.5 fill-amber-500 text-amber-500" />
+              <Flame className="h-3.5 w-3.5 fill-amber-500 text-amber-600" aria-hidden="true" />
               <span className="tabular-nums">{streakDays}</span>
             </div>
             <button
               type="button"
               onClick={onOpenMaterials}
-              className="flex items-center gap-1.5 rounded-full bg-red-50 px-3 py-1.5 text-xs font-extrabold text-[#DC1F26] ring-1 ring-red-200/70 transition hover:bg-[#DC1F26] hover:text-white active:scale-95"
+              className="flex min-h-[40px] shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full bg-red-50 px-3.5 py-2 text-xs font-extrabold text-red-700 ring-1 ring-red-200/80 transition hover:bg-[#DC1F26] hover:text-white active:scale-95"
               title="העלאת קובץ חדש או סנכרון מ-Google Drive"
             >
-              <CloudUpload className="h-3.5 w-3.5" />
+              <CloudUpload className="h-4 w-4 shrink-0" aria-hidden="true" />
               <span>הוספת חומר</span>
             </button>
           </div>
@@ -125,8 +127,8 @@ export function Navbar({
                 key={item.id}
                 type="button"
                 onClick={() => onSelectTab(item.id)}
-                className={`relative flex flex-col items-center justify-center gap-1 rounded-2xl py-2 text-[11px] font-bold transition-colors ${
-                  isActive ? 'text-[#DC1F26]' : 'text-slate-500'
+                className={`relative flex min-h-[48px] flex-col items-center justify-center gap-1 rounded-2xl py-2 text-xs font-bold transition-colors ${
+                  isActive ? 'text-red-700' : 'text-slate-600'
                 }`}
               >
                 {isActive && (

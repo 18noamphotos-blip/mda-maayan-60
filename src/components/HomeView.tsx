@@ -60,7 +60,7 @@ export function HomeView({
               <h1 className="mt-3.5 text-3xl font-black tracking-tight sm:text-4xl">
                 היי {data.studentName} 👋 מוכנה ל-5 דקות מד"א?
               </h1>
-              <p className="mt-2 text-sm leading-relaxed text-red-100 sm:text-base">
+              <p className="mt-2 text-sm leading-relaxed text-white/95 sm:text-base">
                 כל המצגות, הסיכומים של נעמי, המושגים והדגשים למבחן המעשי — מחולקים למנות קטנות שאפשר לתרגל מהטלפון, מהאייפד או מהמחשב.
               </p>
 
@@ -68,31 +68,31 @@ export function HomeView({
                 <button
                   type="button"
                   onClick={onStartQuickBite}
-                  className="inline-flex items-center gap-2 rounded-2xl bg-white px-5 py-3 text-sm font-black text-[#DC1F26] shadow-md transition hover:bg-red-50 active:scale-95"
+                  className="inline-flex min-h-[44px] items-center gap-2 rounded-2xl bg-white px-5 py-3 text-sm font-black text-red-700 shadow-md transition hover:bg-red-50 active:scale-95"
                 >
-                  <Zap className="h-4 w-4 fill-[#DC1F26]" />
+                  <Zap className="h-4 w-4 fill-red-700" aria-hidden="true" />
                   התחילי מנת בזק (3 דק׳)
                 </button>
                 <button
                   type="button"
                   onClick={onOpenGlossary}
-                  className="inline-flex items-center gap-2 rounded-2xl bg-white/15 px-5 py-3 text-sm font-bold text-white backdrop-blur-xs transition hover:bg-white/25 active:scale-95"
+                  className="inline-flex min-h-[44px] items-center gap-2 rounded-2xl bg-white/18 px-5 py-3 text-sm font-bold text-white backdrop-blur-xs transition hover:bg-white/25 active:scale-95"
                 >
-                  <BookOpen className="h-4 w-4" />
+                  <BookOpen className="h-4 w-4" aria-hidden="true" />
                   מילון המושגים ({data.glossary.length})
                 </button>
               </div>
             </div>
 
             {/* Mastery Stats Card */}
-            <div className="flex w-full items-center justify-center gap-5 rounded-3xl bg-white/12 p-4 backdrop-blur-md ring-1 ring-white/20 sm:w-auto sm:justify-start lg:self-center">
+            <div className="flex w-full items-center justify-center gap-5 rounded-3xl bg-black/15 p-4 backdrop-blur-md ring-1 ring-white/25 sm:w-auto sm:justify-start lg:self-center">
               <div className="relative flex h-20 w-20 shrink-0 items-center justify-center">
-                <svg className="h-20 w-20 -rotate-90" viewBox="0 0 80 80">
+                <svg className="h-20 w-20 -rotate-90" viewBox="0 0 80 80" aria-hidden="true">
                   <circle
                     cx="40"
                     cy="40"
                     r="33"
-                    stroke="rgba(255,255,255,0.22)"
+                    stroke="rgba(255,255,255,0.28)"
                     strokeWidth="7"
                     fill="none"
                   />
@@ -112,18 +112,18 @@ export function HomeView({
                     transition={{ duration: 0.9, ease: 'easeOut' }}
                   />
                 </svg>
-                <span className="absolute text-lg font-black tabular-nums">{overallPct}%</span>
+                <span className="absolute text-lg font-black tabular-nums text-white">{overallPct}%</span>
               </div>
 
-              <div className="space-y-1.5 text-xs">
-                <div className="font-extrabold text-white">שליטה בקורס 60</div>
-                <div className="text-red-100">
+              <div className="space-y-1.5 text-xs text-white">
+                <div className="font-extrabold">שליטה בקורס 60</div>
+                <div className="text-white/95">
                   כרטיסיות: <strong className="tabular-nums text-white">{knownCards}/{totalCards}</strong>
                 </div>
-                <div className="text-red-100">
+                <div className="text-white/95">
                   שאלות בוחן: <strong className="tabular-nums text-white">{correctQuestions}/{totalQuestions}</strong>
                 </div>
-                <div className="text-red-100">
+                <div className="text-white/95">
                   מנות שסיימת: <strong className="tabular-nums text-white">{progress.totalSessionsCompleted}</strong>
                 </div>
               </div>
@@ -213,7 +213,7 @@ export function HomeView({
                           <CheckCircle2 className="h-4 w-4" />
                         </span>
                       )}
-                      <span className="rounded-full bg-slate-100 px-2.5 py-1 text-[11px] font-extrabold tabular-nums text-slate-600">
+                      <span className="rounded-full bg-slate-100 px-2.5 py-1 text-xs font-extrabold tabular-nums text-slate-700">
                         {topicPct}%
                       </span>
                     </div>
@@ -224,10 +224,10 @@ export function HomeView({
                     onClick={() => onOpenTopic(topic.id, 'quick')}
                     className="mt-4 block w-full text-right"
                   >
-                    <h3 className="text-base font-extrabold leading-snug text-slate-900 transition-colors group-hover:text-[#DC1F26] sm:text-lg">
+                    <h3 className="text-base font-extrabold leading-snug text-slate-900 transition-colors group-hover:text-red-700 sm:text-lg">
                       {topic.title}
                     </h3>
-                    <p className="mt-1 line-clamp-2 text-xs leading-relaxed text-slate-500">
+                    <p className="mt-1 line-clamp-2 text-xs leading-relaxed text-slate-600">
                       {topic.subtitle}
                     </p>
                   </button>
@@ -246,28 +246,29 @@ export function HomeView({
                   </div>
 
                   {/* Quick Jump Actions */}
-                  <div className="grid grid-cols-3 gap-1.5">
+                  <div className="grid grid-cols-3 gap-2">
                     <button
                       type="button"
                       onClick={() => onOpenTopic(topic.id, 'quick')}
-                      className="rounded-xl bg-slate-50 py-2 text-[11px] font-bold text-slate-700 transition hover:bg-slate-100 active:scale-95"
+                      className="min-h-[44px] rounded-xl bg-slate-100/80 py-2 text-xs font-bold text-slate-800 transition hover:bg-slate-200/80 active:scale-95"
                     >
                       תקציר
                     </button>
                     <button
                       type="button"
+                      aria-label={`כרטיסיות (${topic.flashcards.length})`}
                       onClick={() => onOpenTopic(topic.id, 'flashcards')}
-                      className="inline-flex items-center justify-center gap-1 rounded-xl bg-slate-50 py-2 text-[11px] font-bold text-slate-700 transition hover:bg-slate-100 active:scale-95"
+                      className="inline-flex min-h-[44px] items-center justify-center gap-1 rounded-xl bg-slate-100/80 py-2 text-xs font-bold text-slate-800 transition hover:bg-slate-200/80 active:scale-95"
                     >
-                      <Layers className="h-3 w-3" />
-                      {topic.flashcards.length}
+                      <Layers className="h-3.5 w-3.5" aria-hidden="true" />
+                      <span>{topic.flashcards.length}</span>
                     </button>
                     <button
                       type="button"
                       onClick={() => onOpenTopic(topic.id, 'quiz')}
-                      className="inline-flex items-center justify-center gap-1 rounded-xl bg-red-50/70 py-2 text-[11px] font-extrabold text-[#DC1F26] transition hover:bg-red-100/80 active:scale-95"
+                      className="inline-flex min-h-[44px] items-center justify-center gap-1 rounded-xl bg-red-50 py-2 text-xs font-extrabold text-red-700 transition hover:bg-red-100 active:scale-95"
                     >
-                      <Target className="h-3 w-3" />
+                      <Target className="h-3.5 w-3.5" aria-hidden="true" />
                       בוחן
                     </button>
                   </div>

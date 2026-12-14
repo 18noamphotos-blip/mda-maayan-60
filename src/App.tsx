@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
 import { Navbar, type NavTab } from './components/Navbar';
 import { HomeView } from './components/HomeView';
@@ -8,6 +8,39 @@ import { QuickBiteView } from './components/QuickBiteView';
 import { MaterialsModal } from './components/MaterialsModal';
 import { useStudyData } from './hooks/useStudyData';
 import { useStudyProgress } from './hooks/useStudyProgress';
+
+interface RouteState {
+  tab: NavTab;
+  topicId: string | null;
+  subTab: TopicSubTab;
+}
+
+const VALID_SUBTABS = new Set<TopicSubTab>(['quick', 'full', 'flashcards', 'quiz']);
+
+function parseHashRoute(hash: string): RouteState {
+  const cleaned = hash.replace(/^#\/?/, '').trim();
+  if (!cleaned) return { tab: 'home', topicId: null, subTab: 'quick' };
+
+  const parts = cleaned.split('/').map((p) => decodeURIComponent(p));
+  if (parts[0] === 'topics') return { tab: 'topics', topicId: null, subTab: 'quick' };
+  if (parts[0] === 'quick-bite') return { tab: 'quick-bite', topicId: null, subTab: 'quick' };
+  if (parts[0] === 'glossary') return { tab: 'glossary', topicId: null, subTab: 'quick' };
+  if (parts[0] === 'topic' && parts[1]) {
+    const sub = VALID_SUBTABS.has(parts[2] as TopicSubTab)
+      ? (parts[2] as TopicSubTab)
+      : 'quick';
+    return { tab: 'topics', topicId: parts[1], subTab: sub };
+  }
+  return { tab: 'home', topicId: null, subTab: 'quick' };
+}
+
+function buildHashRoute(state: RouteState): string {
+  if (state.topicId) {
+    return `#/topic/${encodeURIComponent(state.topicId)}/${state.subTab}`;
+  }
+  if (state.tab === 'home') return '#/';
+  return `#/${state.tab}`;
+}
 
 export default function App() {
   const { data } = useStudyData();
@@ -19,34 +52,52 @@ export default function App() {
     toggleTopicSummaryDone,
   } = useStudyProgress();
 
-  const [activeTab, setActiveTab] = useState<NavTab>('home');
-  const [selectedTopicId, setSelectedTopicId] = useState<string | null>(null);
-  const [topicSubTab, setTopicSubTab] = useState<TopicSubTab>('quick');
+  const [route, setRoute] = useState<RouteState>(() => parseHashRoute(window.location.hash));
   const [materialsOpen, setMaterialsOpen] = useState(false);
 
-  const selectedTopic = selectedTopicId
-    ? data.topics.find((t) => t.id === selectedTopicId) ?? null
+  // Sync with browser / iOS swipe Back & Forward buttons
+  useEffect(() => {
+    const onHashChange = () => {
+      setRoute(parseHashRoute(window.location.hash));
+    };
+    window.addEventListener('hashchange', onHashChange);
+    return () => window.removeEventListener('hashchange', onHashChange);
+  }, []);
+
+  const navigate = useCallback((next: RouteState) => {
+    const nextHash = buildHashRoute(next);
+    if (window.location.hash !== nextHash) {
+      window.location.hash = nextHash;
+    } else {
+      setRoute(next);
+    }
+  }, []);
+
+  const selectedTopic = route.topicId
+    ? data.topics.find((t) => t.id === route.topicId) ?? null
     : null;
 
   useEffect(() => {
     window.scrollTo({ top: 0, behavior: 'smooth' });
-  }, [activeTab, selectedTopicId]);
+  }, [route.tab, route.topicId]);
 
   const handleSelectTab = (tab: NavTab) => {
-    setSelectedTopicId(null);
-    setActiveTab(tab);
+    navigate({ tab, topicId: null, subTab: 'quick' });
   };
 
   const handleOpenTopic = (topicId: string, subTab: TopicSubTab = 'quick') => {
-    setTopicSubTab(subTab);
-    setSelectedTopicId(topicId);
-    setActiveTab('topics');
+    navigate({ tab: 'topics', topicId, subTab });
+  };
+
+  const handleSubTabChange = (subTab: TopicSubTab) => {
+    if (!route.topicId) return;
+    navigate({ tab: 'topics', topicId: route.topicId, subTab });
   };
 
   return (
     <div className="min-h-screen bg-slate-50 text-slate-900 pb-24 md:pb-10">
       <Navbar
-        activeTab={activeTab}
+        activeTab={route.tab}
         onSelectTab={handleSelectTab}
         streakDays={progress.streakDays}
         lastUpdated={data.lastUpdated}
@@ -65,18 +116,19 @@ export default function App() {
             >
               <TopicDetailView
                 topic={selectedTopic}
-                initialSubTab={topicSubTab}
+                activeSubTab={route.subTab}
+                onSubTabChange={handleSubTabChange}
                 cardStatus={progress.cardStatus}
                 wrongQuestionIds={progress.wrongQuestionIds}
                 isSummaryDone={progress.completedTopicSummaries.includes(selectedTopic.id)}
-                onBack={() => setSelectedTopicId(null)}
+                onBack={() => navigate({ tab: 'topics', topicId: null, subTab: 'quick' })}
                 onRateCard={setCardRating}
                 onQuizAnswer={recordQuizAnswer}
                 onQuizComplete={completeQuizSession}
                 onToggleSummaryDone={toggleTopicSummaryDone}
               />
             </motion.div>
-          ) : activeTab === 'home' ? (
+          ) : route.tab === 'home' ? (
             <motion.div
               key="home"
               initial={{ opacity: 0, y: 10 }}
@@ -92,7 +144,7 @@ export default function App() {
                 onOpenGlossary={() => handleSelectTab('glossary')}
               />
             </motion.div>
-          ) : activeTab === 'topics' ? (
+          ) : route.tab === 'topics' ? (
             <motion.div
               key="topics"
               initial={{ opacity: 0, y: 10 }}
@@ -109,7 +161,7 @@ export default function App() {
                 onOpenGlossary={() => handleSelectTab('glossary')}
               />
             </motion.div>
-          ) : activeTab === 'quick-bite' ? (
+          ) : route.tab === 'quick-bite' ? (
             <motion.div
               key="quick-bite"
               initial={{ opacity: 0, y: 10 }}
@@ -140,7 +192,7 @@ export default function App() {
         </AnimatePresence>
       </main>
 
-      <footer className="mx-auto mt-8 hidden max-w-6xl border-t border-slate-200/70 px-6 py-5 text-center text-xs text-slate-400 md:block">
+      <footer className="mx-auto mt-8 hidden max-w-6xl border-t border-slate-200/70 px-6 py-5 text-center text-xs font-medium text-slate-600 md:block">
         נבנה באהבה עבור מעיין • {data.courseName} ({data.className}) • מתעדכן אוטומטית מ-Google Drive ע"י Gemini
       </footer>
 

@@ -284,7 +284,7 @@ export const TOPICS_PART_2: StudyTopic[] = [
         heading: 'הלב: מיקום, שכבות, מדורים, מסתמים ומעגל חשמלי',
         image: {
           src: './images/heart-anatomy.jpeg',
-          caption: 'תרשים אנטומיית הלב וכלי הדם הגדולים (מהחומרים ששלחת)',
+          caption: 'תרשים אנטומיית הלב וכלי הדם הגדולים',
         },
         bullets: [
           'הלב: משאבה שרירית חלולה, גודל אגרוף, משקל 300–400 גרם. נמצא במרכז בית החזה (מדיאסטינום) מאחורי הסטרנום, בין צלעות 2–6, עם נטייה של חוד הלב (אפקס) שמאלה.',
@@ -648,7 +648,7 @@ export const TOPICS_PART_2: StudyTopic[] = [
     estimatedMinutes: 10,
     sources: [
       'BreathingSystemDiseases-60 2020.pdf',
-      'מערך מצחים נשימתיים נעמי.pdf',
+      'מערך מצבים נשימתיים — נעמי',
     ],
     quickSummary: {
       intro:

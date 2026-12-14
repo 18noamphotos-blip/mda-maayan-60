@@ -59,6 +59,7 @@ export function MaterialsModal({ open, onClose }: MaterialsModalProps) {
   const [liveStatusDetail, setLiveStatusDetail] = useState('');
 
   const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const dialogRef = useRef<HTMLDivElement | null>(null);
   const pollTimerRef = useRef<number | null>(null);
   const previousRunIdRef = useRef<number | null>(null);
 
@@ -67,6 +68,45 @@ export function MaterialsModal({ open, onClose }: MaterialsModalProps) {
       if (pollTimerRef.current) window.clearInterval(pollTimerRef.current);
     };
   }, []);
+
+  // Accessibility: Escape to close + focus dialog & trap Tab
+  useEffect(() => {
+    if (!open) return;
+    const prevFocused = document.activeElement as HTMLElement | null;
+    const timer = window.setTimeout(() => {
+      dialogRef.current?.focus();
+    }, 30);
+
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        onClose();
+        return;
+      }
+      if (e.key === 'Tab' && dialogRef.current) {
+        const focusables = dialogRef.current.querySelectorAll<HTMLElement>(
+          'button:not([disabled]), input:not([disabled]), [tabindex]:not([tabindex="-1"])',
+        );
+        if (focusables.length === 0) return;
+        const first = focusables[0];
+        const last = focusables[focusables.length - 1];
+        if (e.shiftKey && document.activeElement === first) {
+          e.preventDefault();
+          last.focus();
+        } else if (!e.shiftKey && document.activeElement === last) {
+          e.preventDefault();
+          first.focus();
+        }
+      }
+    };
+
+    window.addEventListener('keydown', onKeyDown);
+    return () => {
+      window.clearTimeout(timer);
+      window.removeEventListener('keydown', onKeyDown);
+      prevFocused?.focus?.();
+    };
+  }, [open, onClose]);
 
   const stopPolling = () => {
     if (pollTimerRef.current) {
@@ -248,34 +288,40 @@ export function MaterialsModal({ open, onClose }: MaterialsModalProps) {
           onClick={onClose}
         >
           <motion.div
+            ref={dialogRef}
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="materials-modal-title"
+            tabIndex={-1}
             initial={{ opacity: 0, scale: 0.94, y: 12 }}
             animate={{ opacity: 1, scale: 1, y: 0 }}
             exit={{ opacity: 0, scale: 0.94, y: 12 }}
             transition={{ type: 'spring', stiffness: 360, damping: 28 }}
             onClick={(e) => e.stopPropagation()}
-            className="w-full max-w-lg rounded-3xl bg-white p-6 shadow-2xl ring-1 ring-slate-200"
+            className="w-full max-w-lg rounded-3xl bg-white p-6 shadow-2xl ring-1 ring-slate-200 focus:outline-none"
           >
             {/* Header */}
             <div className="flex items-start justify-between gap-3">
               <div className="flex items-center gap-3">
-                <div className="flex h-11 w-11 items-center justify-center rounded-2xl bg-red-50 text-[#DC1F26]">
-                  <CloudUpload className="h-5 w-5" />
+                <div className="flex h-11 w-11 items-center justify-center rounded-2xl bg-red-50 text-red-700">
+                  <CloudUpload className="h-5 w-5" aria-hidden="true" />
                 </div>
                 <div>
-                  <h2 className="text-lg font-extrabold text-slate-900">
+                  <h2 id="materials-modal-title" className="text-lg font-extrabold text-slate-900">
                     הוספת חומר חדש ועדכון האתר
                   </h2>
-                  <p className="text-xs text-slate-500">
+                  <p className="text-xs text-slate-600">
                     מעלה ל-Drive ומקטלג אוטומטית עם Gemini לנושאים, כרטיסיות ובוחנים
                   </p>
                 </div>
               </div>
               <button
                 type="button"
+                aria-label="סגירה"
                 onClick={onClose}
-                className="rounded-full p-2 text-slate-400 hover:bg-slate-100 hover:text-slate-700"
+                className="flex h-11 w-11 items-center justify-center rounded-full text-slate-600 hover:bg-slate-100 hover:text-slate-900"
               >
-                <X className="h-5 w-5" />
+                <X className="h-5 w-5" aria-hidden="true" />
               </button>
             </div>
 
@@ -423,22 +469,25 @@ export function MaterialsModal({ open, onClose }: MaterialsModalProps) {
 
                 {/* Server-validated PIN input */}
                 <div>
-                  <label className="flex items-center gap-1.5 text-xs font-extrabold text-slate-700">
-                    <Lock className="h-3.5 w-3.5 text-slate-500" />
+                  <label
+                    htmlFor="materials-pin-input"
+                    className="flex items-center gap-1.5 text-xs font-extrabold text-slate-700"
+                  >
+                    <Lock className="h-3.5 w-3.5 text-slate-600" aria-hidden="true" />
                     קוד גישה (מאומת בצד השרת)
                   </label>
                   <input
+                    id="materials-pin-input"
                     type="password"
-                    inputMode="numeric"
                     autoComplete="off"
-                    maxLength={8}
+                    maxLength={24}
                     value={pin}
                     onChange={(e) => {
                       setPin(e.target.value);
                       if (stage === 'error') setStage('idle');
                     }}
-                    placeholder="הזיני 4 ספרות..."
-                    className="mt-1.5 w-full rounded-xl border border-slate-200 bg-slate-50 px-4 py-2.5 text-center text-base font-black tracking-[0.4em] text-slate-900 focus:border-[#DC1F26] focus:bg-white focus:outline-none"
+                    placeholder="הזיני קוד גישה..."
+                    className="mt-1.5 min-h-[44px] w-full rounded-xl border border-slate-300 bg-slate-50 px-4 py-2.5 text-center text-base font-black tracking-[0.25em] text-slate-900 focus:border-[#DC1F26] focus:bg-white focus:outline-none"
                   />
                 </div>
 

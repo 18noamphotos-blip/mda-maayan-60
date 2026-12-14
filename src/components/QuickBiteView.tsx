@@ -46,7 +46,7 @@ export function QuickBiteView({
               מנת למידה מהירה • 3 דקות
             </span>
             <h1 className="mt-3 text-2xl font-black sm:text-3xl">תרגול בזק מכל הנושאים</h1>
-            <p className="mt-1 max-w-xl text-sm text-red-100">
+            <p className="mt-1 max-w-xl text-sm text-white/95">
               אין זמן לשבת שעה? בואי נעשה מנת בזק חכמה שמתמקדת קודם בשאלות ובכרטיסיות שעדיין צריך לחזק!
             </p>
           </div>
@@ -55,8 +55,8 @@ export function QuickBiteView({
             <button
               type="button"
               onClick={() => setMode('quiz')}
-              className={`inline-flex items-center gap-1.5 rounded-xl px-4 py-2 text-xs font-extrabold transition ${
-                mode === 'quiz' ? 'bg-white text-[#DC1F26] shadow-sm' : 'text-white/90 hover:text-white'
+              className={`inline-flex min-h-[40px] items-center gap-1.5 rounded-xl px-4 py-2 text-xs font-extrabold transition ${
+                mode === 'quiz' ? 'bg-white text-red-700 shadow-sm' : 'text-white/95 hover:text-white'
               }`}
             >
               <Target className="h-4 w-4" />
@@ -65,8 +65,8 @@ export function QuickBiteView({
             <button
               type="button"
               onClick={() => setMode('cards')}
-              className={`inline-flex items-center gap-1.5 rounded-xl px-4 py-2 text-xs font-extrabold transition ${
-                mode === 'cards' ? 'bg-white text-[#DC1F26] shadow-sm' : 'text-white/90 hover:text-white'
+              className={`inline-flex min-h-[40px] items-center gap-1.5 rounded-xl px-4 py-2 text-xs font-extrabold transition ${
+                mode === 'cards' ? 'bg-white text-red-700 shadow-sm' : 'text-white/95 hover:text-white'
               }`}
             >
               <Layers className="h-4 w-4" />

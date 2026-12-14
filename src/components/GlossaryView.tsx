@@ -71,13 +71,17 @@ export function GlossaryView({ terms }: GlossaryViewProps) {
 
         {/* Search Input */}
         <div className="relative mt-5">
-          <Search className="pointer-events-none absolute right-4 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
+          <Search
+            className="pointer-events-none absolute right-4 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-500"
+            aria-hidden="true"
+          />
           <input
             type="search"
+            aria-label="חיפוש מושג במילון"
             value={query}
             onChange={(e) => setQuery(e.target.value)}
             placeholder="חפשי מושג בעברית או באנגלית (למשל: היפוקסמיה, קרוטיד, אגרגציה...)"
-            className="w-full rounded-2xl border border-slate-200 bg-slate-50/70 py-3 pl-4 pr-11 text-sm font-medium text-slate-900 placeholder:text-slate-400 focus:border-[#DC1F26] focus:bg-white focus:outline-none"
+            className="min-h-[44px] w-full rounded-2xl border border-slate-300 bg-slate-50/70 py-3 pl-4 pr-11 text-sm font-medium text-slate-900 placeholder:text-slate-500 focus:border-[#DC1F26] focus:bg-white focus:outline-none"
           />
         </div>
 
@@ -121,12 +125,12 @@ export function GlossaryView({ terms }: GlossaryViewProps) {
                 <div>
                   <div className="flex items-start justify-between gap-2">
                     <h3 className="text-base font-extrabold text-slate-900">{item.term}</h3>
-                    <span className="shrink-0 rounded-full bg-slate-100 px-2.5 py-0.5 text-[10px] font-bold text-slate-600">
+                    <span className="shrink-0 rounded-full bg-slate-100 px-2.5 py-0.5 text-xs font-bold text-slate-700">
                       {item.category}
                     </span>
                   </div>
                   {item.english && (
-                    <div dir="ltr" className="mt-0.5 text-right text-xs font-semibold text-slate-400">
+                    <div dir="ltr" className="mt-0.5 text-right text-xs font-semibold text-slate-600">
                       {item.english}
                     </div>
                   )}

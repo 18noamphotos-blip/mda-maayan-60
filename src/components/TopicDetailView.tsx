@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
 import {
   AlertTriangle,
@@ -24,7 +24,8 @@ export type TopicSubTab = 'quick' | 'full' | 'flashcards' | 'quiz';
 
 interface TopicDetailViewProps {
   topic: StudyTopic;
-  initialSubTab?: TopicSubTab;
+  activeSubTab: TopicSubTab;
+  onSubTabChange: (tab: TopicSubTab) => void;
   cardStatus: Record<string, CardStatus>;
   wrongQuestionIds: string[];
   isSummaryDone: boolean;
@@ -44,7 +45,8 @@ const SUB_TABS: { id: TopicSubTab; label: string; icon: typeof Sparkles }[] = [
 
 export function TopicDetailView({
   topic,
-  initialSubTab = 'quick',
+  activeSubTab,
+  onSubTabChange,
   cardStatus,
   wrongQuestionIds,
   isSummaryDone,
@@ -54,8 +56,18 @@ export function TopicDetailView({
   onQuizComplete,
   onToggleSummaryDone,
 }: TopicDetailViewProps) {
-  const [subTab, setSubTab] = useState<TopicSubTab>(initialSubTab);
+  const subTab = activeSubTab;
+  const setSubTab = onSubTabChange;
   const [zoomedImage, setZoomedImage] = useState<{ src: string; caption: string } | null>(null);
+
+  useEffect(() => {
+    if (!zoomedImage) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setZoomedImage(null);
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [zoomedImage]);
 
   const knownCards = topic.flashcards.filter((c) => cardStatus[c.id] === 'known').length;
 
@@ -73,9 +85,9 @@ export function TopicDetailView({
           <button
             type="button"
             onClick={onBack}
-            className="inline-flex items-center gap-1.5 rounded-xl bg-slate-100 px-3.5 py-2 text-xs font-bold text-slate-700 transition hover:bg-slate-200 active:scale-95"
+            className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl bg-slate-100 px-3.5 py-2 text-xs font-bold text-slate-800 transition hover:bg-slate-200 active:scale-95"
           >
-            <ArrowRight className="h-4 w-4" />
+            <ArrowRight className="h-4 w-4" aria-hidden="true" />
             חזרה לכל הנושאים
           </button>
 
@@ -148,8 +160,8 @@ export function TopicDetailView({
           {subTab === 'quick' && (
             <div className="space-y-5">
               <div className="rounded-3xl border border-slate-200/80 bg-white p-6 shadow-xs">
-                <span className="inline-flex items-center gap-1.5 rounded-full bg-red-50 px-3 py-1 text-xs font-extrabold text-[#DC1F26]">
-                  <Sparkles className="h-3.5 w-3.5" />
+                <span className="inline-flex items-center gap-1.5 rounded-full bg-red-50 px-3 py-1 text-xs font-extrabold text-red-700">
+                  <Sparkles className="h-3.5 w-3.5" aria-hidden="true" />
                   תקציר 60 שניות לפני מבחן
                 </span>
                 <p className="mt-3 text-base font-medium leading-relaxed text-slate-700">
@@ -277,12 +289,14 @@ export function TopicDetailView({
                         <img
                           src={section.image.src}
                           alt={section.image.caption}
-                          className="mx-auto max-h-96 w-full object-contain transition duration-300 group-hover:scale-[1.01]"
+                          loading="lazy"
+                          decoding="async"
+                          className="mx-auto max-h-96 max-w-full sm:max-w-[864px] object-contain transition duration-300 group-hover:scale-[1.01]"
                         />
-                        <div className="flex items-center justify-between border-t border-slate-200/80 bg-white/95 px-4 py-2.5 text-xs font-semibold text-slate-600">
+                        <div className="flex items-center justify-between border-t border-slate-200/80 bg-white/95 px-4 py-2.5 text-xs font-semibold text-slate-700">
                           <span>{section.image.caption}</span>
-                          <span className="inline-flex items-center gap-1 text-[#DC1F26]">
-                            <ZoomIn className="h-4 w-4" />
+                          <span className="inline-flex shrink-0 items-center gap-1 text-red-700">
+                            <ZoomIn className="h-4 w-4" aria-hidden="true" />
                             הגדלה
                           </span>
                         </div>
@@ -308,39 +322,44 @@ export function TopicDetailView({
                   )}
 
                   {section.table && (
-                    <div className="mt-5 overflow-x-auto rounded-2xl border border-slate-200">
-                      <table className="w-full min-w-[520px] border-collapse text-right text-xs sm:text-sm">
-                        <thead>
-                          <tr className="bg-slate-900 text-white">
-                            {section.table.headers.map((h, i) => (
-                              <th key={i} className="px-4 py-3 font-bold">
-                                {h}
-                              </th>
-                            ))}
-                          </tr>
-                        </thead>
-                        <tbody className="divide-y divide-slate-200 bg-white">
-                          {section.table.rows.map((row, rIdx) => (
-                            <tr
-                              key={rIdx}
-                              className={rIdx % 2 === 1 ? 'bg-slate-50/70' : 'bg-white'}
-                            >
-                              {row.map((cell, cIdx) => (
-                                <td
-                                  key={cIdx}
-                                  className={`px-4 py-3 leading-relaxed ${
-                                    cIdx === 0
-                                      ? 'font-extrabold text-slate-900'
-                                      : 'text-slate-700'
-                                  }`}
-                                >
-                                  {cell}
-                                </td>
+                    <div className="mt-5">
+                      <div className="mb-1.5 text-center text-xs font-semibold text-slate-500 sm:hidden">
+                        ← גלילה הצידה לטבלה המלאה →
+                      </div>
+                      <div className="overflow-x-auto rounded-2xl border border-slate-200">
+                        <table className="w-full min-w-[520px] border-collapse text-right text-xs sm:text-sm">
+                          <thead>
+                            <tr className="bg-slate-900 text-white">
+                              {section.table.headers.map((h, i) => (
+                                <th key={i} className="px-4 py-3 font-bold">
+                                  {h}
+                                </th>
                               ))}
                             </tr>
-                          ))}
-                        </tbody>
-                      </table>
+                          </thead>
+                          <tbody className="divide-y divide-slate-200 bg-white">
+                            {section.table.rows.map((row, rIdx) => (
+                              <tr
+                                key={rIdx}
+                                className={rIdx % 2 === 1 ? 'bg-slate-50/70' : 'bg-white'}
+                              >
+                                {row.map((cell, cIdx) => (
+                                  <td
+                                    key={cIdx}
+                                    className={`px-4 py-3 leading-relaxed ${
+                                      cIdx === 0
+                                        ? 'font-extrabold text-slate-900'
+                                        : 'text-slate-700'
+                                    }`}
+                                  >
+                                    {cell}
+                                  </td>
+                                ))}
+                              </tr>
+                            ))}
+                          </tbody>
+                        </table>
+                      </div>
                     </div>
                   )}
 
@@ -427,15 +446,19 @@ export function TopicDetailView({
             className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/85 p-4 backdrop-blur-sm"
           >
             <div
+              role="dialog"
+              aria-modal="true"
+              aria-label={zoomedImage.caption}
               onClick={(e) => e.stopPropagation()}
               className="relative max-h-[92vh] max-w-4xl overflow-hidden rounded-3xl bg-white shadow-2xl"
             >
               <button
                 type="button"
+                aria-label="סגירת תמונה"
                 onClick={() => setZoomedImage(null)}
-                className="absolute left-3 top-3 z-10 rounded-full bg-slate-900/80 p-2 text-white hover:bg-slate-900"
+                className="absolute left-3 top-3 z-10 flex h-11 w-11 items-center justify-center rounded-full bg-slate-900/85 text-white hover:bg-slate-900"
               >
-                <X className="h-5 w-5" />
+                <X className="h-5 w-5" aria-hidden="true" />
               </button>
               <img
                 src={zoomedImage.src}
