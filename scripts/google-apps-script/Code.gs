@@ -34,7 +34,9 @@ const SUPPORTED_MIMES = {
   'image/jpeg': '.jpg',
   'image/png': '.png',
   'image/webp': '.webp',
-  'application/vnd.google-apps.document': '.txt',
+  'application/vnd.google-apps.document': '.pdf',
+  'application/vnd.google-apps.presentation': '.pdf',
+  'application/vnd.google-apps.spreadsheet': '.pdf',
 };
 
 function getConfig_() {
@@ -108,6 +110,10 @@ function doPost(e) {
       return jsonResponse_(handleDirectUpload_(cfg, body));
     }
 
+    if (body.action === 'import_link') {
+      return jsonResponse_(handleLinkImport_(cfg, body));
+    }
+
     if (body.action === 'sync_drive') {
       return jsonResponse_(syncDriveToGitHubInternal_(cfg));
     }
@@ -120,6 +126,7 @@ function doPost(e) {
 
 function sanitizeFileName_(name, fallbackExt) {
   const clean = String(name || 'material')
+    .replace(/[\u200e\u200f\u202a-\u202e\u2066-\u2069]/g, '')
     .replace(/[\\/:*?"<>|#%?]/g, '_')
     .replace(/\s+/g, ' ')
     .trim();
@@ -127,6 +134,160 @@ function sanitizeFileName_(name, fallbackExt) {
     return clean + fallbackExt;
   }
   return clean;
+}
+
+function parseGoogleDriveUrl_(rawUrl) {
+  const url = String(rawUrl || '').trim();
+  const folderMatch = url.match(/drive\.google\.com\/drive(?:\/u\/\d+)?\/folders\/([a-zA-Z0-9_-]{10,})/);
+  if (folderMatch) {
+    return { kind: 'folder', id: folderMatch[1] };
+  }
+  const dMatch = url.match(/(?:docs|drive)\.google\.com\/(?:document|presentation|spreadsheets|file)\/(?:u\/\d+\/)?d\/([a-zA-Z0-9_-]{10,})/);
+  if (dMatch) {
+    return { kind: 'file', id: dMatch[1] };
+  }
+  const idParamMatch = url.match(/(?:docs|drive)\.google\.com\/[^\s]*[?&]id=([a-zA-Z0-9_-]{10,})/);
+  if (idParamMatch) {
+    return { kind: 'file', id: idParamMatch[1] };
+  }
+  return null;
+}
+
+function exportDriveFilePayload_(file) {
+  const mime = file.getMimeType();
+  const rawName = file.getName();
+
+  if (
+    mime === 'application/vnd.google-apps.document' ||
+    mime === 'application/vnd.google-apps.presentation' ||
+    mime === 'application/vnd.google-apps.spreadsheet'
+  ) {
+    try {
+      const pdfBlob = file.getAs(MimeType.PDF);
+      const bytes = pdfBlob.getBytes();
+      const baseName = rawName.replace(/\.(pdf|txt|docx?)$/i, '');
+      return {
+        bytes: bytes,
+        mimeType: 'application/pdf',
+        fileName: sanitizeFileName_(baseName + '.pdf', '.pdf'),
+      };
+    } catch (e) {
+      if (mime === 'application/vnd.google-apps.document') {
+        const text = DocumentApp.openById(file.getId()).getBody().getText();
+        return {
+          bytes: Utilities.newBlob(text, 'text/plain').getBytes(),
+          mimeType: 'text/plain',
+          fileName: sanitizeFileName_(rawName + '.txt', '.txt'),
+        };
+      }
+      throw e;
+    }
+  }
+
+  if (!SUPPORTED_MIMES[mime]) {
+    throw new Error('סוג הקובץ (' + mime + ') אינו נתמך עדיין. נתמכים: Google Docs/Slides/Sheets, PDF, Word, תמונות וטקסט.');
+  }
+
+  const blob = file.getBlob();
+  return {
+    bytes: blob.getBytes(),
+    mimeType: mime,
+    fileName: sanitizeFileName_(rawName, SUPPORTED_MIMES[mime]),
+  };
+}
+
+function handleLinkImport_(cfg, body) {
+  const url = String(body.url || '').trim();
+  const parsed = parseGoogleDriveUrl_(url);
+  if (!parsed) {
+    return {
+      ok: false,
+      error: 'הקישור לא זוהה כקישור תקין של Google Drive / Docs / Slides. הדביקי את הקישור המלא.',
+    };
+  }
+
+  const destFolder = DriveApp.getFolderById(cfg.folderId);
+  const syncedMap = JSON.parse(cfg.props.getProperty('SYNCED_DRIVE_MAP') || '{}');
+  const uploaded = [];
+
+  try {
+    if (parsed.kind === 'folder') {
+      const srcFolder = DriveApp.getFolderById(parsed.id);
+      const files = srcFolder.getFiles();
+      let count = 0;
+      while (files.hasNext() && count < 10) {
+        const file = files.next();
+        const mime = file.getMimeType();
+        if (!SUPPORTED_MIMES[mime]) continue;
+        const payload = exportDriveFilePayload_(file);
+        if (payload.bytes.length > MAX_UPLOAD_BYTES) continue;
+
+        const backupBlob = Utilities.newBlob(payload.bytes, payload.mimeType, payload.fileName);
+        const backupFile = destFolder.createFile(backupBlob);
+        syncedMap[backupFile.getId()] = backupFile.getLastUpdated().getTime();
+
+        pushBytesToGitHub_(
+          cfg.githubToken,
+          payload.fileName,
+          payload.bytes,
+          'Import from Drive link: ' + payload.fileName,
+        );
+        uploaded.push(payload.fileName);
+        count++;
+      }
+
+      if (uploaded.length === 0) {
+        return {
+          ok: false,
+          error: 'לא נמצאו בתיקייה המשותפת קבצים נתמכים (עד 14MB) לייבוא.',
+        };
+      }
+    } else {
+      const file = DriveApp.getFileById(parsed.id);
+      const payload = exportDriveFilePayload_(file);
+      if (payload.bytes.length > MAX_UPLOAD_BYTES) {
+        return { ok: false, error: 'הקובץ בקישור חורג ממגבלת הגודל המותרת (14MB).' };
+      }
+
+      // Save a backup copy into the private Drive folder so it stays safe even if original share changes
+      const backupBlob = Utilities.newBlob(payload.bytes, payload.mimeType, payload.fileName);
+      const backupFile = destFolder.createFile(backupBlob);
+      syncedMap[backupFile.getId()] = backupFile.getLastUpdated().getTime();
+
+      pushBytesToGitHub_(
+        cfg.githubToken,
+        payload.fileName,
+        payload.bytes,
+        'Import from Drive link: ' + payload.fileName,
+      );
+      uploaded.push(payload.fileName);
+    }
+  } catch (err) {
+    const msg = String(err && err.message ? err.message : err);
+    if (
+      msg.indexOf('Access denied') !== -1 ||
+      msg.indexOf('No item with the given ID') !== -1 ||
+      msg.indexOf('permission') !== -1
+    ) {
+      return {
+        ok: false,
+        error: 'אין גישה לקישור הזה. ודאי שהקובץ פתוח לצפייה ("כל מי שיש לו את הקישור") או משותף עם חשבון ה-Drive של האתר.',
+      };
+    }
+    return { ok: false, error: 'שגיאה בייבוא הקישור: ' + msg };
+  }
+
+  cfg.props.setProperty('SYNCED_DRIVE_MAP', JSON.stringify(syncedMap));
+
+  return {
+    ok: true,
+    triggered: true,
+    uploaded: uploaded,
+    message:
+      uploaded.length === 1
+        ? 'הקובץ מהקישור נשמר ב-Drive ונשלח לעיבוד חכם ב-Gemini!'
+        : 'נשלחו ' + uploaded.length + ' קבצים מהקישור לעיבוד חכם ב-Gemini!',
+  };
 }
 
 function handleDirectUpload_(cfg, body) {
@@ -204,21 +365,17 @@ function syncDriveToGitHubInternal_(cfg) {
     const updatedMs = file.getLastUpdated().getTime();
     if (syncedMap[id] === updatedMs) continue;
 
-    let bytes;
-    let fileName = file.getName();
+    const payload = exportDriveFilePayload_(file);
+    if (payload.bytes.length > MAX_UPLOAD_BYTES) continue;
 
-    if (mime === 'application/vnd.google-apps.document') {
-      const text = DocumentApp.openById(id).getBody().getText();
-      bytes = Utilities.newBlob(text, 'text/plain').getBytes();
-      fileName = sanitizeFileName_(fileName + '.txt', '.txt');
-    } else {
-      bytes = file.getBlob().getBytes();
-      fileName = sanitizeFileName_(fileName, SUPPORTED_MIMES[mime]);
-    }
-
-    pushBytesToGitHub_(cfg.githubToken, fileName, bytes, 'Sync from Drive: ' + fileName);
+    pushBytesToGitHub_(
+      cfg.githubToken,
+      payload.fileName,
+      payload.bytes,
+      'Sync from Drive: ' + payload.fileName,
+    );
     syncedMap[id] = updatedMs;
-    uploaded.push(fileName);
+    uploaded.push(payload.fileName);
   }
 
   // Also check live class glossary Google Doc if configured in Script Properties

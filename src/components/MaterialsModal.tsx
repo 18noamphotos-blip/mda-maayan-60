@@ -5,6 +5,7 @@ import {
   CloudUpload,
   FileUp,
   FolderSync,
+  Link2,
   Loader2,
   Lock,
   RefreshCw,
@@ -22,8 +23,32 @@ const GITHUB_RUNS_API =
   'https://api.github.com/repos/18noamphotos-blip/mda-maayan-60/actions/runs?per_page=1';
 const MAX_FILE_BYTES = 14 * 1024 * 1024; // 14 MB safe limit for Apps Script + GitHub API
 
-type ModalTab = 'upload' | 'drive';
+type ModalTab = 'upload' | 'link' | 'drive';
 type SyncStage = 'idle' | 'sending' | 'processing' | 'done' | 'error';
+
+function detectGoogleLinkLabel(rawUrl: string): string | null {
+  const url = rawUrl.trim();
+  if (!url) return null;
+  if (/drive\.google\.com\/drive(?:\/u\/\d+)?\/folders\/[a-zA-Z0-9_-]{10,}/.test(url)) {
+    return 'זוהתה תיקיית Google Drive ✓';
+  }
+  if (/docs\.google\.com\/document\/(?:u\/\d+\/)?d\/[a-zA-Z0-9_-]{10,}/.test(url)) {
+    return 'זוהה מסמך Google Docs ✓';
+  }
+  if (/docs\.google\.com\/presentation\/(?:u\/\d+\/)?d\/[a-zA-Z0-9_-]{10,}/.test(url)) {
+    return 'זוהתה מצגת Google Slides ✓';
+  }
+  if (/docs\.google\.com\/spreadsheets\/(?:u\/\d+\/)?d\/[a-zA-Z0-9_-]{10,}/.test(url)) {
+    return 'זוהה גיליון Google Sheets ✓';
+  }
+  if (
+    /drive\.google\.com\/file\/(?:u\/\d+\/)?d\/[a-zA-Z0-9_-]{10,}/.test(url) ||
+    /(?:docs|drive)\.google\.com\/[^\s]*[?&]id=[a-zA-Z0-9_-]{10,}/.test(url)
+  ) {
+    return 'זוהה קובץ Google Drive ✓';
+  }
+  return null;
+}
 
 function fileToBase64(file: File): Promise<string> {
   return new Promise((resolve, reject) => {
@@ -53,10 +78,13 @@ export function MaterialsModal({ open, onClose }: MaterialsModalProps) {
   const [tab, setTab] = useState<ModalTab>('upload');
   const [pin, setPin] = useState('');
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
+  const [driveLink, setDriveLink] = useState('');
   const [stage, setStage] = useState<SyncStage>('idle');
   const [statusMessage, setStatusMessage] = useState('');
   const [uploadedNames, setUploadedNames] = useState<string[]>([]);
   const [liveStatusDetail, setLiveStatusDetail] = useState('');
+
+  const detectedLinkLabel = detectGoogleLinkLabel(driveLink);
 
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const dialogRef = useRef<HTMLDivElement | null>(null);
@@ -133,7 +161,7 @@ export function MaterialsModal({ open, onClose }: MaterialsModalProps) {
 
     pollTimerRef.current = window.setInterval(async () => {
       ticks++;
-      if (ticks > 45) {
+      if (ticks > 75) {
         stopPolling();
         setStage('done');
         setLiveStatusDetail('העיבוד עשוי להסתיים ממש עכשיו — לחצי לרענון האתר.');
@@ -204,10 +232,19 @@ export function MaterialsModal({ open, onClose }: MaterialsModalProps) {
       setStatusMessage('הקובץ גדול מ-14MB. מומלץ להעלות קבצים כבדים ישירות לתיקיית Google Drive.');
       return;
     }
+    if (tab === 'link' && !detectedLinkLabel) {
+      setStage('error');
+      setStatusMessage('הדביקי קישור תקין של Google Drive / Google Docs / Google Slides.');
+      return;
+    }
 
     setStage('sending');
     setStatusMessage(
-      tab === 'upload' ? 'מעלה את הקובץ ל-Drive ולמנוע ה-Gemini...' : 'סורק את תיקיית Google Drive...',
+      tab === 'upload'
+        ? 'מעלה את הקובץ ל-Drive ולמנוע ה-Gemini...'
+        : tab === 'link'
+          ? 'שואב את הסיכום מקישור ה-Google Drive...'
+          : 'סורק את תיקיית Google Drive...',
     );
     setUploadedNames([]);
 
@@ -223,6 +260,12 @@ export function MaterialsModal({ open, onClose }: MaterialsModalProps) {
           fileName: selectedFile.name,
           mimeType: selectedFile.type || 'application/octet-stream',
           base64Data,
+        };
+      } else if (tab === 'link') {
+        payload = {
+          pin: pin.trim(),
+          action: 'import_link',
+          url: driveLink.trim(),
         };
       } else {
         payload = {
@@ -255,6 +298,7 @@ export function MaterialsModal({ open, onClose }: MaterialsModalProps) {
       setUploadedNames(data.uploaded ?? []);
       setStatusMessage(data.message || 'בוצע בהצלחה!');
       setSelectedFile(null);
+      setDriveLink('');
 
       if (data.triggered) {
         setStage('processing');
@@ -343,21 +387,36 @@ export function MaterialsModal({ open, onClose }: MaterialsModalProps) {
             )}
 
             {/* Mode Switcher */}
-            <div className="mt-4 grid grid-cols-2 gap-1.5 rounded-2xl bg-slate-100 p-1">
+            <div className="mt-4 grid grid-cols-3 gap-1 rounded-2xl bg-slate-100 p-1">
               <button
                 type="button"
                 onClick={() => {
                   setTab('upload');
                   if (stage === 'error') resetState();
                 }}
-                className={`flex items-center justify-center gap-1.5 rounded-xl py-2 text-xs font-extrabold transition ${
+                className={`flex min-h-[40px] items-center justify-center gap-1 rounded-xl px-1.5 py-2 text-[11px] font-extrabold transition sm:text-xs ${
                   tab === 'upload'
                     ? 'bg-white text-slate-900 shadow-xs'
                     : 'text-slate-600 hover:text-slate-900'
                 }`}
               >
-                <FileUp className="h-4 w-4" />
-                העלאת קובץ מהמכשיר
+                <FileUp className="h-3.5 w-3.5 shrink-0 sm:h-4 sm:w-4" aria-hidden="true" />
+                העלאת קובץ
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setTab('link');
+                  if (stage === 'error') resetState();
+                }}
+                className={`flex min-h-[40px] items-center justify-center gap-1 rounded-xl px-1.5 py-2 text-[11px] font-extrabold transition sm:text-xs ${
+                  tab === 'link'
+                    ? 'bg-white text-slate-900 shadow-xs'
+                    : 'text-slate-600 hover:text-slate-900'
+                }`}
+              >
+                <Link2 className="h-3.5 w-3.5 shrink-0 sm:h-4 sm:w-4" aria-hidden="true" />
+                קישור Drive
               </button>
               <button
                 type="button"
@@ -365,14 +424,14 @@ export function MaterialsModal({ open, onClose }: MaterialsModalProps) {
                   setTab('drive');
                   if (stage === 'error') resetState();
                 }}
-                className={`flex items-center justify-center gap-1.5 rounded-xl py-2 text-xs font-extrabold transition ${
+                className={`flex min-h-[40px] items-center justify-center gap-1 rounded-xl px-1.5 py-2 text-[11px] font-extrabold transition sm:text-xs ${
                   tab === 'drive'
                     ? 'bg-white text-slate-900 shadow-xs'
                     : 'text-slate-600 hover:text-slate-900'
                 }`}
               >
-                <FolderSync className="h-4 w-4" />
-                סנכרון מ-Google Drive
+                <FolderSync className="h-3.5 w-3.5 shrink-0 sm:h-4 sm:w-4" aria-hidden="true" />
+                סנכרון תיקייה
               </button>
             </div>
 
@@ -454,6 +513,35 @@ export function MaterialsModal({ open, onClose }: MaterialsModalProps) {
                       )}
                     </button>
                   </div>
+                ) : tab === 'link' ? (
+                  <div className="rounded-2xl border border-slate-200 bg-slate-50/70 p-4">
+                    <label
+                      htmlFor="materials-drive-link-input"
+                      className="flex items-center gap-1.5 text-xs font-extrabold text-slate-800"
+                    >
+                      <Link2 className="h-4 w-4 text-[#DC1F26]" aria-hidden="true" />
+                      הדביקי קישור לסיכום מ-Google Drive / Docs / Slides
+                    </label>
+                    <input
+                      id="materials-drive-link-input"
+                      type="url"
+                      dir="ltr"
+                      value={driveLink}
+                      onChange={(e) => {
+                        setDriveLink(e.target.value);
+                        if (stage === 'error') setStage('idle');
+                      }}
+                      placeholder="https://docs.google.com/document/d/... או drive.google.com/..."
+                      className="mt-2 min-h-[44px] w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-xs font-medium text-slate-800 placeholder:text-slate-400 focus:border-[#DC1F26] focus:outline-none"
+                    />
+                    {detectedLinkLabel ? (
+                      <p className="mt-2 text-xs font-bold text-emerald-700">{detectedLinkLabel}</p>
+                    ) : (
+                      <p className="mt-2 text-[11px] leading-relaxed text-slate-600">
+                        קיבלת בוואטסאפ לינק לסיכום ב-Google Docs, מצגת, PDF או תיקיית Drive? הדביקי כאן — המערכת תשמור עותק בתיקייה ותקטלג אותו אוטומטית.
+                      </p>
+                    )}
+                  </div>
                 ) : (
                   <div className="rounded-2xl border border-slate-200 bg-slate-50/70 p-4 text-sm leading-relaxed text-slate-700">
                     <div className="flex items-center gap-2 font-extrabold text-slate-900">
@@ -461,7 +549,7 @@ export function MaterialsModal({ open, onClose }: MaterialsModalProps) {
                       סריקת תיקיית "מד"א מעיין" ב-Google Drive
                     </div>
                     <p className="mt-1.5 text-xs text-slate-600">
-                      שיתפת חומר מוואטסאפ לתיקיית ה-Drive או שהמדריכה עדכנה את ה-Google Doc של המושגים?
+                      העלית קבצים ישירות לתיקיית ה-Drive או שהמדריכה עדכנה את ה-Google Doc של המושגים?
                       הזיני קוד ולחצי סנכרון — המערכת תזהה רק קבצים חדשים ותקטלג אותם אוטומטית.
                     </p>
                   </div>
@@ -512,6 +600,11 @@ export function MaterialsModal({ open, onClose }: MaterialsModalProps) {
                     <>
                       <CloudUpload className="h-4 w-4" />
                       העלי ועדכני את האתר עכשיו
+                    </>
+                  ) : tab === 'link' ? (
+                    <>
+                      <Link2 className="h-4 w-4" />
+                      ייבאי מהקישור ועדכני את האתר
                     </>
                   ) : (
                     <>
