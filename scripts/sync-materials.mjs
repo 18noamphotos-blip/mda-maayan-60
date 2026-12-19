@@ -155,6 +155,13 @@ function sha256(buf) {
   return crypto.createHash('sha256').update(buf).digest('hex');
 }
 
+function cleanDisplayName(name) {
+  return String(name || '')
+    .replace(/[\u200e\u200f\u202a-\u202e\u2066-\u2069]/g, '')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
 async function readJsonSafe(filePath, fallback) {
   try {
     return JSON.parse(await fs.readFile(filePath, 'utf8'));
@@ -264,9 +271,10 @@ async function collectLocalItems(drive) {
       }
 
       const buffer = await fs.readFile(fullPath);
+      const displayName = cleanDisplayName(entry.name);
       items.push({
-        sourceKey: `local:${entry.name}`,
-        name: entry.name,
+        sourceKey: `local:${displayName}`,
+        name: displayName,
         mimeType: getMimeType(entry.name),
         buffer,
         hash: sha256(buffer),
