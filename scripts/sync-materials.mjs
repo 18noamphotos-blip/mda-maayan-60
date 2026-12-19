@@ -293,16 +293,21 @@ async function buildGeminiInput(item, db) {
     id: t.id,
     title: t.title,
     subtitle: t.subtitle,
+    existingSections: (t.fullSummary || []).map((s) => s.heading),
   }));
 
   const prompt = [
-    'אתה מומחה להדרכת קורס 60 של מגן דוד אדום (מד"א) בישראל, שבונה תוכן לימודי מדויק ונגיש לנערה בת 14 (מעיין, כיתת היפוקסמיה).',
+    'אתה מומחה להדרכת קורס 60 של מגן דוד אדום (מד"א) בישראל, שבונה תוכן לימודי מקיף, מדויק ונגיש לנערה בת 14 (מעיין, כיתת היפוקסמיה).',
     'כללי ברזל:',
-    '1. כתוב בעברית תקינה, ברורה ומדויקת לפי פרוטוקולי מד"א קורס 60 בלבד — אל תמציא מידע רפואי שלא מופיע בקובץ.',
-    '2. שייך את הקובץ לאחד הנושאים הקיימים (action="merge_existing") או צור נושא חדש (action="create_new") אם מדובר בנושא חדש לגמרי בקורס, או glossary_only אם זה קובץ מושגים בלבד.',
-    '3. הפק אך ורק תוספות איכותיות: מספרים חשובים לתקציר, נקודות ברזל, סעיפי סיכום, 4-8 כרטיסיות שינון, 4-6 שאלות בוחן עם 4 אפשרויות והסבר קצר, ומושגים חדשים למילון.',
+    '1. כתוב בעברית תקנית, צחה ומדויקת בלבד (אסור לערבב אותיות בשפות זרות כמו ערבית; מונחים רפואיים באנגלית בסוגריים מותרים) ולפי החומר בקובץ ופרוטוקולי מד"א קורס 60 בלבד — אל תמציא מידע רפואי שלא מופיע בקובץ.',
+    '2. קבלת החלטת קטלוג חכמה:',
+    '   - אם הקובץ שייך לנושא קיים באתר (כמו מחלות לב ← המערכת הקרדיווסקולרית) — בחר action="merge_existing" עם ה-targetTopicId הקיים, ובדוק את existingSections כדי שלא לשכפל חומר שכבר קיים אלא לעבות את הקטגוריה בכל החומר החדש שלא היה בה קודם!',
+    '   - רק אם מדובר בנושא חדש לגמרי בקורס שאין לו קטגוריה מתאימה — בחר action="create_new" ותן כותרת נקייה וברורה (בלי המילה "מערך" או שם המדריכה בכותרת).',
+    '   - אם זה קובץ מושגים בלבד — בחר action="glossary_only".',
+    '3. כיסוי מלא ומעמיק לבחינה — אל תדחס מצגת שלמה ל-1-2 כרטיסים קצרים! חלק את כל החומר החדש שבקובץ ל-3 עד 6 סעיפי סיכום מלאים (newSections) כך שכל שקופית/נושא מרכזי בקובץ יקבל ביטוי מלא: הגדרות ומנגנונים, גורמי סיכון, טבלאות השוואה (בשדה table כשיש השוואה בקובץ!), סימנים וסימפטומים, אוכלוסיות מיוחדות, אבחנה, סכנות, ותרופות/פרוטוקול טיפול מד"א.',
+    '4. הפק בנוסף: מספרים חשובים ונקודות ברזל חדשות לתקציר (quickSummaryUpdates), 6-10 כרטיסיות שינון (newFlashcards), 5-8 שאלות בוחן ברמת מבחן עם 4 אפשרויות והסבר מדויק (newQuizQuestions), ומושגים חדשים למילון (newGlossaryTerms).',
     `שם הקובץ החדש: ${item.name}`,
-    `נושאים קיימים באתר: ${JSON.stringify(topicCatalog)}`,
+    `קטלוג הנושאים הקיימים באתר (כולל כותרות הפרקים שכבר קיימים בכל נושא): ${JSON.stringify(topicCatalog)}`,
   ].join('\n');
 
   if (item.mimeType === 'application/vnd.openxmlformats-officedocument.wordprocessingml.document') {
@@ -554,9 +559,10 @@ function getRetryDelayMs(err, attempt) {
   return Math.min(15 * attempt, 35) * 1000;
 }
 
-async function createInteractionWithRetry(ai, input, itemName) {
+async function createInteractionWithRetry(ai, input, itemName, startModelIndex = 0) {
   let lastErr;
-  for (const model of GEMINI_MODELS) {
+  for (let i = startModelIndex; i < GEMINI_MODELS.length; i++) {
+    const model = GEMINI_MODELS[i];
     for (let attempt = 1; attempt <= 2; attempt++) {
       try {
         console.log(`  -> Calling ${model} (attempt ${attempt}/2) for ${itemName}...`);
@@ -569,7 +575,7 @@ async function createInteractionWithRetry(ai, input, itemName) {
             schema: RESPONSE_SCHEMA,
           },
         });
-        return { interaction, model };
+        return { interaction, model, modelIndex: i };
       } catch (err) {
         lastErr = err;
         const status = err?.statusCode || err?.status || err?.rawResponse?.status || 'unknown';
@@ -601,11 +607,17 @@ async function saveState(db, manifest) {
 
   const ai = new GoogleGenAI({ apiKey });
   let updatedCount = 0;
+  let preferredModelIndex = 0;
 
   for (const item of changedItems) {
     console.log(`Processing: ${item.name} (${item.buffer.length} bytes)`);
     const input = await buildGeminiInput(item, db);
-    const { interaction, model: usedModel } = await createInteractionWithRetry(ai, input, item.name);
+    const {
+      interaction,
+      model: usedModel,
+      modelIndex,
+    } = await createInteractionWithRetry(ai, input, item.name, preferredModelIndex);
+    preferredModelIndex = modelIndex;
 
     let rawText = interaction.output_text || '';
     if (!rawText && Array.isArray(interaction.steps)) {
