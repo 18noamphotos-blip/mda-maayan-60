@@ -13,6 +13,7 @@ export interface SummarySection {
   heading: string;
   badge?: string;
   body?: string;
+  simpleExplain?: string;
   bullets?: string[];
   highlight?: {
     type: 'exam' | 'warning' | 'mnemonic' | 'tip';
@@ -53,6 +54,23 @@ export interface QuizQuestion {
   difficulty: 'easy' | 'medium' | 'exam';
 }
 
+export interface FieldCase {
+  id: string;
+  topicId: string;
+  title: string;
+  dispatchCall: string;
+  clues?: string[];
+  suspectQuestion: string;
+  suspectOptions: string[];
+  suspectCorrectIndex: number;
+  suspectExplanation: string;
+  actionQuestion: string;
+  actionOptions: string[];
+  actionCorrectIndex: number;
+  actionExplanation: string;
+  simpleTakeaway: string;
+}
+
 export interface StudyTopic {
   id: string;
   order: number;
@@ -72,6 +90,7 @@ export interface StudyTopic {
   fullSummary: SummarySection[];
   flashcards: Flashcard[];
   quiz: QuizQuestion[];
+  cases?: FieldCase[];
 }
 
 export interface GlossaryTerm {

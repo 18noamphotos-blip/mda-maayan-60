@@ -90,6 +90,7 @@ const RESPONSE_SCHEMA = {
           heading: { type: 'string' },
           badge: { type: 'string' },
           body: { type: 'string' },
+          simpleExplain: { type: 'string' },
           bullets: { type: 'array', items: { type: 'string' } },
           table: {
             type: 'object',
@@ -134,6 +135,39 @@ const RESPONSE_SCHEMA = {
           difficulty: { type: 'string', enum: ['easy', 'medium', 'exam'] },
         },
         required: ['question', 'options', 'correctIndex', 'explanation', 'difficulty'],
+      },
+    },
+    newCases: {
+      type: 'array',
+      items: {
+        type: 'object',
+        properties: {
+          title: { type: 'string' },
+          dispatchCall: { type: 'string' },
+          clues: { type: 'array', items: { type: 'string' } },
+          suspectQuestion: { type: 'string' },
+          suspectOptions: { type: 'array', items: { type: 'string' } },
+          suspectCorrectIndex: { type: 'number' },
+          suspectExplanation: { type: 'string' },
+          actionQuestion: { type: 'string' },
+          actionOptions: { type: 'array', items: { type: 'string' } },
+          actionCorrectIndex: { type: 'number' },
+          actionExplanation: { type: 'string' },
+          simpleTakeaway: { type: 'string' },
+        },
+        required: [
+          'title',
+          'dispatchCall',
+          'suspectQuestion',
+          'suspectOptions',
+          'suspectCorrectIndex',
+          'suspectExplanation',
+          'actionQuestion',
+          'actionOptions',
+          'actionCorrectIndex',
+          'actionExplanation',
+          'simpleTakeaway',
+        ],
       },
     },
     newGlossaryTerms: {
@@ -306,6 +340,8 @@ async function buildGeminiInput(item, db) {
     '   - אם זה קובץ מושגים בלבד — בחר action="glossary_only".',
     '3. כיסוי מלא ומעמיק לבחינה — אל תדחס מצגת שלמה ל-1-2 כרטיסים קצרים! חלק את כל החומר החדש שבקובץ ל-3 עד 6 סעיפי סיכום מלאים (newSections) כך שכל שקופית/נושא מרכזי בקובץ יקבל ביטוי מלא: הגדרות ומנגנונים, גורמי סיכון, טבלאות השוואה (בשדה table כשיש השוואה בקובץ!), סימנים וסימפטומים, אוכלוסיות מיוחדות, אבחנה, סכנות, ותרופות/פרוטוקול טיפול מד"א.',
     '4. הפק בנוסף: מספרים חשובים ונקודות ברזל חדשות לתקציר (quickSummaryUpdates), 6-10 כרטיסיות שינון (newFlashcards), 5-8 שאלות בוחן ברמת מבחן עם 4 אפשרויות והסבר מדויק (newQuizQuestions), ומושגים חדשים למילון (newGlossaryTerms).',
+    '5. שפה בגובה העיניים: בכל סעיף ב-newSections חובה למלא גם simpleExplain — הסבר קצר וחם בעברית פשוטה עם דימוי יומיומי שמתאים לנערה בת 14 ועוזר לזכור את המנגנון בלי לפגוע בדיוק הרפואי!',
+    '6. סימולציית "קריאה ל-101" (newCases): חובה ליצור 2 מקרי שטח מציאותיים קצרים המבוססים רק על החומר בקובץ, כל אחד עם 2 שלבים: שלב 1 ("למה חושדים?" + 4 אפשרויות + הסבר), שלב 2 ("מה הטיפול הנכון במד"א?" + 4 אפשרויות + הסבר), רמזים קצרים (clues), ו-simpleTakeaway ("בגובה העיניים — מה לזכור מהמקרה").',
     `שם הקובץ החדש: ${item.name}`,
     `קטלוג הנושאים הקיימים באתר (כולל כותרות הפרקים שכבר קיימים בכל נושא): ${JSON.stringify(topicCatalog)}`,
   ].join('\n');
@@ -357,6 +393,7 @@ function mergeDeltaIntoDb(db, delta, sourceName) {
       fullSummary: [],
       flashcards: [],
       quiz: [],
+      cases: [],
     };
     db.topics.push(topic);
   }
@@ -431,6 +468,47 @@ function mergeDeltaIntoDb(db, delta, sourceName) {
             difficulty: q.difficulty || 'medium',
           });
         }
+      }
+    }
+
+    if (delta.newCases?.length) {
+      topic.cases = topic.cases || [];
+      const existingTitles = new Set(topic.cases.map((c) => c.title.trim()));
+      for (const c of delta.newCases) {
+        const cleanTitle = String(c.title || '').trim();
+        if (
+          !cleanTitle ||
+          existingTitles.has(cleanTitle) ||
+          !Array.isArray(c.suspectOptions) ||
+          c.suspectOptions.length < 2 ||
+          !Array.isArray(c.actionOptions) ||
+          c.actionOptions.length < 2
+        ) {
+          continue;
+        }
+        topic.cases.push({
+          id: `case-${topic.id}-auto-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+          topicId: topic.id,
+          title: cleanTitle,
+          dispatchCall: c.dispatchCall,
+          clues: Array.isArray(c.clues) ? c.clues : [],
+          suspectQuestion: c.suspectQuestion,
+          suspectOptions: c.suspectOptions,
+          suspectCorrectIndex: Math.min(
+            Math.max(0, c.suspectCorrectIndex),
+            c.suspectOptions.length - 1,
+          ),
+          suspectExplanation: c.suspectExplanation,
+          actionQuestion: c.actionQuestion,
+          actionOptions: c.actionOptions,
+          actionCorrectIndex: Math.min(
+            Math.max(0, c.actionCorrectIndex),
+            c.actionOptions.length - 1,
+          ),
+          actionExplanation: c.actionExplanation,
+          simpleTakeaway: c.simpleTakeaway,
+        });
+        existingTitles.add(cleanTitle);
       }
     }
   }

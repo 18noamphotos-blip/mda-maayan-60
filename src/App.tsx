@@ -15,7 +15,7 @@ interface RouteState {
   subTab: TopicSubTab;
 }
 
-const VALID_SUBTABS = new Set<TopicSubTab>(['quick', 'full', 'flashcards', 'quiz']);
+const VALID_SUBTABS = new Set<TopicSubTab>(['quick', 'full', 'flashcards', 'quiz', 'cases']);
 
 function parseHashRoute(hash: string): RouteState {
   const cleaned = hash.replace(/^#\/?/, '').trim();
@@ -116,6 +116,7 @@ export default function App() {
             >
               <TopicDetailView
                 topic={selectedTopic}
+                glossary={data.glossary}
                 activeSubTab={route.subTab}
                 onSubTabChange={handleSubTabChange}
                 cardStatus={progress.cardStatus}

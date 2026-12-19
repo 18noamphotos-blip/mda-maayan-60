@@ -10,20 +10,26 @@ import {
   GraduationCap,
   Layers,
   Lightbulb,
+  Siren,
   Sparkles,
   Target,
   X,
   ZoomIn,
 } from 'lucide-react';
-import type { CardStatus, StudyTopic } from '../types/study';
+import type { CardStatus, GlossaryTerm, StudyTopic } from '../types/study';
 import { TopicIcon } from './TopicIcon';
 import { FlashcardsDeck } from './FlashcardsDeck';
 import { QuizEngine } from './QuizEngine';
+import { FieldCasesView } from './FieldCasesView';
+import { RichMedicalText } from './RichMedicalText';
 
-export type TopicSubTab = 'quick' | 'full' | 'flashcards' | 'quiz';
+export type TopicSubTab = 'quick' | 'full' | 'flashcards' | 'quiz' | 'cases';
+
+const SIMPLE_MODE_STORAGE_KEY = 'mda_maayan_simple_mode_v1';
 
 interface TopicDetailViewProps {
   topic: StudyTopic;
+  glossary: GlossaryTerm[];
   activeSubTab: TopicSubTab;
   onSubTabChange: (tab: TopicSubTab) => void;
   cardStatus: Record<string, CardStatus>;
@@ -41,10 +47,12 @@ const SUB_TABS: { id: TopicSubTab; label: string; icon: typeof Sparkles }[] = [
   { id: 'full', label: 'סיכום מלא', icon: FileText },
   { id: 'flashcards', label: 'כרטיסיות', icon: Layers },
   { id: 'quiz', label: 'בוחן במנות', icon: Target },
+  { id: 'cases', label: 'קריאה ל-101', icon: Siren },
 ];
 
 export function TopicDetailView({
   topic,
+  glossary,
   activeSubTab,
   onSubTabChange,
   cardStatus,
@@ -59,6 +67,22 @@ export function TopicDetailView({
   const subTab = activeSubTab;
   const setSubTab = onSubTabChange;
   const [zoomedImage, setZoomedImage] = useState<{ src: string; caption: string } | null>(null);
+  const [simpleMode, setSimpleMode] = useState<boolean>(() => {
+    try {
+      return localStorage.getItem(SIMPLE_MODE_STORAGE_KEY) === 'true';
+    } catch {
+      return false;
+    }
+  });
+
+  const handleSetSimpleMode = (next: boolean) => {
+    setSimpleMode(next);
+    try {
+      localStorage.setItem(SIMPLE_MODE_STORAGE_KEY, String(next));
+    } catch {
+      // ignore storage errors
+    }
+  };
 
   useEffect(() => {
     if (!zoomedImage) return;
@@ -117,19 +141,20 @@ export function TopicDetailView({
           </div>
         </div>
 
-        {/* 4 Segmented Sub-tabs */}
-        <div className="mt-6 grid grid-cols-2 gap-1.5 rounded-2xl bg-slate-100/90 p-1.5 sm:grid-cols-4">
-          {SUB_TABS.map((tab) => {
+        {/* 5 Segmented Sub-tabs */}
+        <div className="mt-6 grid grid-cols-2 gap-1.5 rounded-2xl bg-slate-100/90 p-1.5 sm:grid-cols-5">
+          {SUB_TABS.map((tab, idx) => {
             const Icon = tab.icon;
             const active = subTab === tab.id;
+            const isFifth = idx === SUB_TABS.length - 1;
             return (
               <button
                 key={tab.id}
                 type="button"
                 onClick={() => setSubTab(tab.id)}
-                className={`relative flex items-center justify-center gap-2 rounded-xl px-3 py-2.5 text-xs font-extrabold transition sm:text-sm ${
-                  active ? 'text-white' : 'text-slate-600 hover:text-slate-900'
-                }`}
+                className={`relative flex min-h-[44px] items-center justify-center gap-1.5 rounded-xl px-2.5 py-2.5 text-xs font-extrabold transition sm:text-[13px] ${
+                  isFifth ? 'col-span-2 sm:col-span-1' : ''
+                } ${active ? 'text-white' : 'text-slate-600 hover:text-slate-900'}`}
               >
                 {active && (
                   <motion.span
@@ -139,12 +164,47 @@ export function TopicDetailView({
                     style={{ backgroundColor: topic.accentColor }}
                   />
                 )}
-                <Icon className="relative z-10 h-4 w-4" />
-                <span className="relative z-10">{tab.label}</span>
+                <Icon className="relative z-10 h-4 w-4 shrink-0" aria-hidden="true" />
+                <span className="relative z-10 whitespace-nowrap">{tab.label}</span>
               </button>
             );
           })}
         </div>
+
+        {/* Language Mode Toggle for Quick & Full summary tabs */}
+        {(subTab === 'quick' || subTab === 'full') && (
+          <div className="mt-4 flex flex-col gap-2.5 rounded-2xl border border-slate-200/80 bg-slate-50/80 p-2.5 sm:flex-row sm:items-center sm:justify-between sm:px-3.5">
+            <div className="grid grid-cols-2 gap-1 rounded-xl bg-slate-200/70 p-1 sm:inline-flex">
+              <button
+                type="button"
+                onClick={() => handleSetSimpleMode(false)}
+                className={`min-h-[38px] rounded-lg px-3.5 py-1.5 text-xs font-extrabold transition ${
+                  !simpleMode
+                    ? 'bg-white text-slate-900 shadow-2xs'
+                    : 'text-slate-600 hover:text-slate-900'
+                }`}
+              >
+                שפת מבחן (מד&quot;א)
+              </button>
+              <button
+                type="button"
+                onClick={() => handleSetSimpleMode(true)}
+                className={`min-h-[38px] rounded-lg px-3.5 py-1.5 text-xs font-extrabold transition ${
+                  simpleMode
+                    ? 'bg-indigo-600 text-white shadow-2xs'
+                    : 'text-slate-600 hover:text-indigo-700'
+                }`}
+              >
+                בגובה העיניים 💡
+              </button>
+            </div>
+            <p className="text-[11px] font-medium leading-snug text-slate-600 sm:text-xs">
+              {simpleMode
+                ? 'מצב בגובה העיניים פעיל — בכל פרק מופיע הסבר פשוט ודימוי לזכירה. אפשר גם ללחוץ על כל מונח עם קו מקווקו לפירוש מיידי.'
+                : 'לחיצה על כל מונח עם קו מקווקו תפתח פירוש מיידי מהמילון בלי לצאת מהסיכום.'}
+            </p>
+          </div>
+        )}
       </div>
 
       {/* Tab Content */}
@@ -165,7 +225,7 @@ export function TopicDetailView({
                   תקציר 60 שניות לפני מבחן
                 </span>
                 <p className="mt-3 text-base font-medium leading-relaxed text-slate-700">
-                  {topic.quickSummary.intro}
+                  <RichMedicalText text={topic.quickSummary.intro} glossary={glossary} />
                 </p>
 
                 {/* Key Numbers Grid */}
@@ -221,7 +281,7 @@ export function TopicDetailView({
                         className="mt-0.5 h-5 w-5 shrink-0"
                         style={{ color: topic.accentColor }}
                       />
-                      <span>{point}</span>
+                      <RichMedicalText text={point} glossary={glossary} />
                     </li>
                   ))}
                 </ul>
@@ -230,19 +290,29 @@ export function TopicDetailView({
                   <button
                     type="button"
                     onClick={() => setSubTab('flashcards')}
-                    className="inline-flex items-center gap-2 rounded-xl bg-slate-900 px-5 py-2.5 text-sm font-bold text-white transition hover:bg-slate-800 active:scale-95"
+                    className="inline-flex min-h-[44px] items-center gap-2 rounded-xl bg-slate-900 px-5 py-2.5 text-sm font-bold text-white transition hover:bg-slate-800 active:scale-95"
                   >
-                    <Layers className="h-4 w-4" />
+                    <Layers className="h-4 w-4" aria-hidden="true" />
                     לתרגול כרטיסיות ({topic.flashcards.length})
                   </button>
                   <button
                     type="button"
                     onClick={() => setSubTab('quiz')}
-                    className="inline-flex items-center gap-2 rounded-xl bg-[#DC1F26] px-5 py-2.5 text-sm font-bold text-white shadow-sm transition hover:bg-[#b9171d] active:scale-95"
+                    className="inline-flex min-h-[44px] items-center gap-2 rounded-xl bg-[#DC1F26] px-5 py-2.5 text-sm font-bold text-white shadow-sm transition hover:bg-[#b9171d] active:scale-95"
                   >
-                    <Target className="h-4 w-4" />
+                    <Target className="h-4 w-4" aria-hidden="true" />
                     לבוחן בזק (5 שאלות)
                   </button>
+                  {(topic.cases?.length ?? 0) > 0 && (
+                    <button
+                      type="button"
+                      onClick={() => setSubTab('cases')}
+                      className="inline-flex min-h-[44px] items-center gap-2 rounded-xl border border-red-200 bg-red-50 px-5 py-2.5 text-sm font-extrabold text-red-700 transition hover:bg-red-100 active:scale-95"
+                    >
+                      <Siren className="h-4 w-4" aria-hidden="true" />
+                      לקריאות 101 ({topic.cases!.length} מקרים)
+                    </button>
+                  )}
                 </div>
               </div>
             </div>
@@ -275,9 +345,30 @@ export function TopicDetailView({
 
                   {section.body && (
                     <p className="mt-3 text-sm leading-relaxed text-slate-700 sm:text-[15px]">
-                      {section.body}
+                      <RichMedicalText text={section.body} glossary={glossary} />
                     </p>
                   )}
+
+                  <AnimatePresence initial={false}>
+                    {simpleMode && section.simpleExplain && (
+                      <motion.div
+                        key={`simple-${section.id}`}
+                        initial={{ opacity: 0, height: 0, marginTop: 0 }}
+                        animate={{ opacity: 1, height: 'auto', marginTop: 14 }}
+                        exit={{ opacity: 0, height: 0, marginTop: 0 }}
+                        transition={{ duration: 0.22 }}
+                        className="overflow-hidden"
+                      >
+                        <div className="rounded-2xl border border-indigo-200/80 bg-indigo-50/75 p-4 text-indigo-950">
+                          <div className="flex items-center gap-2 text-xs font-black text-indigo-800 sm:text-sm">
+                            <Lightbulb className="h-4 w-4 text-indigo-600" aria-hidden="true" />
+                            בגובה העיניים — איך לזכור את זה
+                          </div>
+                          <p className="mt-1.5 text-sm leading-relaxed">{section.simpleExplain}</p>
+                        </div>
+                      </motion.div>
+                    )}
+                  </AnimatePresence>
 
                   {section.image && (
                     <div className="mt-4">
@@ -315,7 +406,7 @@ export function TopicDetailView({
                             className="mt-2 h-2 w-2 shrink-0 rounded-full"
                             style={{ backgroundColor: topic.accentColor }}
                           />
-                          <span>{b}</span>
+                          <RichMedicalText text={b} glossary={glossary} />
                         </li>
                       ))}
                     </ul>
@@ -430,6 +521,17 @@ export function TopicDetailView({
               onAnswer={onQuizAnswer}
               onComplete={onQuizComplete}
               accentColor={topic.accentColor}
+            />
+          )}
+
+          {/* 5. 101 FIELD CASES SIMULATOR */}
+          {subTab === 'cases' && (
+            <FieldCasesView
+              topicTitle={topic.title}
+              cases={topic.cases ?? []}
+              accentColor={topic.accentColor}
+              glossary={glossary}
+              onSwitchToSummary={() => setSubTab('full')}
             />
           )}
         </motion.div>

@@ -5,6 +5,7 @@ import {
   CheckCircle2,
   ChevronLeft,
   Layers,
+  Siren,
   Sparkles,
   Target,
   Zap,
@@ -164,7 +165,7 @@ export function HomeView({
               {showOnlyTopics ? 'כל נושאי קורס 60' : 'נושאי הקורס'}
             </h2>
             <p className="text-xs text-slate-500 sm:text-sm">
-              בכל נושא מחכים לך תקציר מהיר, סיכום מלא, כרטיסיות 3D ובוחן במנות
+              בכל נושא מחכים לך תקציר, סיכום בגובה העיניים, כרטיסיות 3D, בוחן וקריאות 101
             </p>
           </div>
           <span className="shrink-0 whitespace-nowrap rounded-full bg-slate-100 px-3 py-1 text-xs font-bold text-slate-600">
@@ -246,31 +247,43 @@ export function HomeView({
                   </div>
 
                   {/* Quick Jump Actions */}
-                  <div className="grid grid-cols-3 gap-2">
-                    <button
-                      type="button"
-                      onClick={() => onOpenTopic(topic.id, 'quick')}
-                      className="min-h-[44px] rounded-xl bg-slate-100/80 py-2 text-xs font-bold text-slate-800 transition hover:bg-slate-200/80 active:scale-95"
-                    >
-                      תקציר
-                    </button>
-                    <button
-                      type="button"
-                      aria-label={`כרטיסיות (${topic.flashcards.length})`}
-                      onClick={() => onOpenTopic(topic.id, 'flashcards')}
-                      className="inline-flex min-h-[44px] items-center justify-center gap-1 rounded-xl bg-slate-100/80 py-2 text-xs font-bold text-slate-800 transition hover:bg-slate-200/80 active:scale-95"
-                    >
-                      <Layers className="h-3.5 w-3.5" aria-hidden="true" />
-                      <span>{topic.flashcards.length}</span>
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => onOpenTopic(topic.id, 'quiz')}
-                      className="inline-flex min-h-[44px] items-center justify-center gap-1 rounded-xl bg-red-50 py-2 text-xs font-extrabold text-red-700 transition hover:bg-red-100 active:scale-95"
-                    >
-                      <Target className="h-3.5 w-3.5" aria-hidden="true" />
-                      בוחן
-                    </button>
+                  <div className="space-y-2">
+                    <div className="grid grid-cols-3 gap-2">
+                      <button
+                        type="button"
+                        onClick={() => onOpenTopic(topic.id, 'quick')}
+                        className="min-h-[44px] rounded-xl bg-slate-100/80 py-2 text-xs font-bold text-slate-800 transition hover:bg-slate-200/80 active:scale-95"
+                      >
+                        תקציר
+                      </button>
+                      <button
+                        type="button"
+                        aria-label={`כרטיסיות (${topic.flashcards.length})`}
+                        onClick={() => onOpenTopic(topic.id, 'flashcards')}
+                        className="inline-flex min-h-[44px] items-center justify-center gap-1 rounded-xl bg-slate-100/80 py-2 text-xs font-bold text-slate-800 transition hover:bg-slate-200/80 active:scale-95"
+                      >
+                        <Layers className="h-3.5 w-3.5" aria-hidden="true" />
+                        <span>{topic.flashcards.length}</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => onOpenTopic(topic.id, 'quiz')}
+                        className="inline-flex min-h-[44px] items-center justify-center gap-1 rounded-xl bg-red-50 py-2 text-xs font-extrabold text-red-700 transition hover:bg-red-100 active:scale-95"
+                      >
+                        <Target className="h-3.5 w-3.5" aria-hidden="true" />
+                        בוחן
+                      </button>
+                    </div>
+                    {(topic.cases?.length ?? 0) > 0 && (
+                      <button
+                        type="button"
+                        onClick={() => onOpenTopic(topic.id, 'cases')}
+                        className="flex min-h-[40px] w-full items-center justify-center gap-1.5 rounded-xl border border-indigo-200/80 bg-indigo-50/60 px-3 py-1.5 text-xs font-extrabold text-indigo-800 transition hover:bg-indigo-100/70 active:scale-[0.99]"
+                      >
+                        <Siren className="h-3.5 w-3.5 text-red-600" aria-hidden="true" />
+                        <span>{topic.cases!.length} קריאות 101</span>
+                      </button>
+                    )}
                   </div>
                 </div>
               </motion.div>
