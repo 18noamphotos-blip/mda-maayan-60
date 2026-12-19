@@ -495,17 +495,19 @@ async function main() {
     return;
   }
 
-  const apiKey = process.env.GEMINI_API_KEY || process.env.GOOGLE_API_KEY;
+  const apiKey = (process.env.GEMINI_API_KEY || process.env.GOOGLE_API_KEY || '').trim();
   if (!apiKey) {
-    console.warn(`Found ${changedItems.length} new/updated files, but GEMINI_API_KEY is missing. Skipping AI sync.`);
-    return;
+    console.error(
+      `ERROR: Found ${changedItems.length} new/updated file(s) in materials/, but GEMINI_API_KEY is empty! Make sure GEMINI_API_KEY is saved under GitHub Repository secrets (not Environment secrets or Variables).`,
+    );
+    process.exit(1);
   }
 
   const ai = new GoogleGenAI({ apiKey });
   let updatedCount = 0;
 
   for (const item of changedItems) {
-    console.log(`Processing with ${GEMINI_MODEL}: ${item.name}`);
+    console.log(`Processing with ${GEMINI_MODEL}: ${item.name} (${item.buffer.length} bytes)`);
     const input = await buildGeminiInput(item, db);
     const interaction = await ai.interactions.create({
       model: GEMINI_MODEL,
@@ -517,10 +519,24 @@ async function main() {
       },
     });
 
-    const rawText = interaction.output_text;
+    let rawText = interaction.output_text || '';
+    if (!rawText && Array.isArray(interaction.steps)) {
+      const texts = [];
+      for (const step of interaction.steps) {
+        if (step.type === 'model_output' && Array.isArray(step.content)) {
+          for (const part of step.content) {
+            if (part.type === 'text' && part.text) texts.push(part.text);
+          }
+        }
+      }
+      rawText = texts.join('');
+    }
+
+    rawText = rawText.trim().replace(/^```(?:json)?\s*/i, '').replace(/\s*```$/i, '').trim();
     if (!rawText) {
-      console.warn(`Empty output for ${item.name}, skipping.`);
-      continue;
+      throw new Error(
+        `Empty Gemini output for ${item.name} (status=${interaction.status || 'unknown'}).`,
+      );
     }
 
     const delta = JSON.parse(rawText);
