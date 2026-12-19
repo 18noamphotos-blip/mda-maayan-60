@@ -32,7 +32,8 @@ jobs:
 
       - name: Sync new files from Google Drive & materials/ with Gemini
         env:
-          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY || secrets.MADAKEYGEMINI }}
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          MADAKEYGEMINI: ${{ secrets.MADAKEYGEMINI }}
           GOOGLE_DRIVE_FOLDER_ID: ${{ secrets.GOOGLE_DRIVE_FOLDER_ID }}
           GOOGLE_SERVICE_ACCOUNT_JSON: ${{ secrets.GOOGLE_SERVICE_ACCOUNT_JSON }}
           LIVE_GOOGLE_DOCS_IDS: ${{ secrets.LIVE_GOOGLE_DOCS_IDS }}

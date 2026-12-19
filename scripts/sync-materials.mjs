@@ -503,10 +503,18 @@ async function main() {
     return;
   }
 
-  const apiKey = (process.env.GEMINI_API_KEY || process.env.GOOGLE_API_KEY || '').trim();
+  const hasPrimaryKey = Boolean(process.env.GEMINI_API_KEY?.trim());
+  const hasAltKey = Boolean(process.env.MADAKEYGEMINI?.trim());
+  const apiKey = (
+    process.env.GEMINI_API_KEY ||
+    process.env.MADAKEYGEMINI ||
+    process.env.GOOGLE_API_KEY ||
+    ''
+  ).trim();
+  console.log(`Gemini key check -> GEMINI_API_KEY=${hasPrimaryKey}, MADAKEYGEMINI=${hasAltKey}`);
   if (!apiKey) {
     console.error(
-      `ERROR: Found ${changedItems.length} new/updated file(s) in materials/, but GEMINI_API_KEY is empty! Make sure GEMINI_API_KEY is saved under GitHub Repository secrets (not Environment secrets or Variables).`,
+      `ERROR: Found ${changedItems.length} new/updated file(s) in materials/, but both GEMINI_API_KEY and MADAKEYGEMINI are empty!`,
     );
     process.exit(1);
   }
