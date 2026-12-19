@@ -24,7 +24,9 @@ const ROOT = path.resolve(__dirname, '..');
 const STUDY_DATA_PATH = path.join(ROOT, 'public', 'data', 'study-data.json');
 const MANIFEST_PATH = path.join(ROOT, 'data', 'sync-manifest.json');
 const LOCAL_MATERIALS_DIR = path.join(ROOT, 'materials');
-const GEMINI_MODEL = process.env.GEMINI_MODEL || 'gemini-4-hydrogen';
+const GEMINI_MODELS = process.env.GEMINI_MODEL
+  ? [process.env.GEMINI_MODEL]
+  : ['gemini-4-hydrogen', 'gemini-3.5-flash-lite', 'gemini-3.1-flash-lite'];
 
 const SUPPORTED_EXT = new Set(['.pdf', '.docx', '.txt', '.md', '.jpg', '.jpeg', '.png', '.webp', '.url']);
 
@@ -519,21 +521,91 @@ async function main() {
     process.exit(1);
   }
 
+function sleep(ms) {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+function isTransientGeminiError(err) {
+  const status = err?.statusCode || err?.status || err?.rawResponse?.status;
+  const code = String(err?.error?.code || err?.data$?.error?.code || '').toLowerCase();
+  const msg = String(err?.message || err?.error?.message || '').toLowerCase();
+  return (
+    status === 429 ||
+    status === 500 ||
+    status === 502 ||
+    status === 503 ||
+    status === 504 ||
+    code === 'service_unavailable' ||
+    code === 'resource_exhausted' ||
+    code === 'internal' ||
+    msg.includes('high demand') ||
+    msg.includes('overloaded') ||
+    msg.includes('unavailable') ||
+    msg.includes('rate limit')
+  );
+}
+
+function getRetryDelayMs(err, attempt) {
+  const headerVal = err?.rawResponse?.headers?.get?.('retry-after');
+  const parsedSec = Number(headerVal);
+  if (Number.isFinite(parsedSec) && parsedSec > 0) {
+    return Math.min(parsedSec, 35) * 1000;
+  }
+  return Math.min(15 * attempt, 35) * 1000;
+}
+
+async function createInteractionWithRetry(ai, input, itemName) {
+  let lastErr;
+  for (const model of GEMINI_MODELS) {
+    for (let attempt = 1; attempt <= 2; attempt++) {
+      try {
+        console.log(`  -> Calling ${model} (attempt ${attempt}/2) for ${itemName}...`);
+        const interaction = await ai.interactions.create({
+          model,
+          input,
+          response_format: {
+            type: 'text',
+            mime_type: 'application/json',
+            schema: RESPONSE_SCHEMA,
+          },
+        });
+        return { interaction, model };
+      } catch (err) {
+        lastErr = err;
+        const status = err?.statusCode || err?.status || err?.rawResponse?.status || 'unknown';
+        const transient = isTransientGeminiError(err);
+        console.warn(
+          `  -> ${model} attempt ${attempt} failed (status=${status}, transient=${transient}): ${err?.error?.message || err?.message || err}`,
+        );
+        if (!transient) {
+          throw err;
+        }
+        if (attempt < 2) {
+          const delayMs = getRetryDelayMs(err, attempt);
+          console.log(`  -> Waiting ${Math.round(delayMs / 1000)}s before retry...`);
+          await sleep(delayMs);
+        }
+      }
+    }
+    console.warn(`  -> Switching from ${model} to next fallback model due to temporary high demand...`);
+  }
+  throw lastErr;
+}
+
+async function saveState(db, manifest) {
+  await fs.mkdir(path.dirname(STUDY_DATA_PATH), { recursive: true });
+  await fs.mkdir(path.dirname(MANIFEST_PATH), { recursive: true });
+  await fs.writeFile(STUDY_DATA_PATH, JSON.stringify(db, null, 2), 'utf8');
+  await fs.writeFile(MANIFEST_PATH, JSON.stringify(manifest, null, 2), 'utf8');
+}
+
   const ai = new GoogleGenAI({ apiKey });
   let updatedCount = 0;
 
   for (const item of changedItems) {
-    console.log(`Processing with ${GEMINI_MODEL}: ${item.name} (${item.buffer.length} bytes)`);
+    console.log(`Processing: ${item.name} (${item.buffer.length} bytes)`);
     const input = await buildGeminiInput(item, db);
-    const interaction = await ai.interactions.create({
-      model: GEMINI_MODEL,
-      input,
-      response_format: {
-        type: 'text',
-        mime_type: 'application/json',
-        schema: RESPONSE_SCHEMA,
-      },
-    });
+    const { interaction, model: usedModel } = await createInteractionWithRetry(ai, input, item.name);
 
     let rawText = interaction.output_text || '';
     if (!rawText && Array.isArray(interaction.steps)) {
@@ -551,7 +623,7 @@ async function main() {
     rawText = rawText.trim().replace(/^```(?:json)?\s*/i, '').replace(/\s*```$/i, '').trim();
     if (!rawText) {
       throw new Error(
-        `Empty Gemini output for ${item.name} (status=${interaction.status || 'unknown'}).`,
+        `Empty Gemini output for ${item.name} via ${usedModel} (status=${interaction.status || 'unknown'}).`,
       );
     }
 
@@ -559,7 +631,7 @@ async function main() {
     const isNew = delta.action === 'create_new' && !db.topics.some((t) => t.id === delta.targetTopicId);
     mergeDeltaIntoDb(db, delta, item.name);
     console.log(
-      `  -> Smart Catalog action: ${delta.action} (${isNew ? 'CREATED NEW TOPIC' : 'ENRICHED EXISTING'}) -> ${delta.targetTopicId}`,
+      `  -> Smart Catalog (${usedModel}): ${delta.action} (${isNew ? 'CREATED NEW TOPIC' : 'ENRICHED EXISTING'}) -> ${delta.targetTopicId}`,
     );
 
     manifest.files[item.sourceKey] = {
@@ -568,16 +640,13 @@ async function main() {
       processedAt: new Date().toISOString(),
     };
     updatedCount++;
+
+    db.lastUpdated = new Date().toISOString();
+    db.sourceFilesCount = Math.max(db.sourceFilesCount, Object.keys(manifest.files).length);
+    await saveState(db, manifest);
   }
 
   if (updatedCount > 0) {
-    db.lastUpdated = new Date().toISOString();
-    db.sourceFilesCount = Math.max(db.sourceFilesCount, Object.keys(manifest.files).length);
-
-    await fs.mkdir(path.dirname(STUDY_DATA_PATH), { recursive: true });
-    await fs.mkdir(path.dirname(MANIFEST_PATH), { recursive: true });
-    await fs.writeFile(STUDY_DATA_PATH, JSON.stringify(db, null, 2), 'utf8');
-    await fs.writeFile(MANIFEST_PATH, JSON.stringify(manifest, null, 2), 'utf8');
     console.log(`Successfully synced ${updatedCount} new/updated file(s) into study-data.json!`);
   }
 }
