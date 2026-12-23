@@ -21,6 +21,7 @@ interface HomeViewProps {
   onOpenTopic: (topicId: string, subTab?: TopicSubTab) => void;
   onStartQuickBite: () => void;
   onOpenGlossary: () => void;
+  onOpenLegal: () => void;
 }
 
 export function HomeView({
@@ -30,6 +31,7 @@ export function HomeView({
   onOpenTopic,
   onStartQuickBite,
   onOpenGlossary,
+  onOpenLegal,
 }: HomeViewProps) {
   const totalCards = data.topics.reduce((acc, t) => acc + t.flashcards.length, 0);
   const totalQuestions = data.topics.reduce((acc, t) => acc + t.quiz.length, 0);
@@ -62,7 +64,7 @@ export function HomeView({
                 היי {data.studentName} 👋 מוכנה ל-5 דקות מד"א?
               </h1>
               <p className="mt-2 text-sm leading-relaxed text-white/95 sm:text-base">
-                כל המצגות, הסיכומים של נעמי, המושגים והדגשים למבחן המעשי — מחולקים למנות קטנות שאפשר לתרגל מהטלפון, מהאייפד או מהמחשב.
+                כל המצגות, סיכומי השיעורים, המושגים והדגשים למבחן המעשי — מחולקים למנות קטנות שאפשר לתרגל מהטלפון, מהאייפד או מהמחשב.
               </p>
 
               <div className="mt-5 flex flex-wrap gap-3">
@@ -291,6 +293,21 @@ export function HomeView({
           })}
         </div>
       </section>
+
+      {/* Subtle Unofficial Study Disclaimer */}
+      <div className="flex flex-wrap items-center justify-center gap-x-2 gap-y-1 rounded-2xl border border-slate-200/80 bg-white/80 px-4 py-3 text-center text-xs text-slate-600">
+        <span>
+          אתר לימוד פרטי ולא רשמי — לתרגול בלבד, אינו ייעוץ רפואי. בחירום חייגו{' '}
+          <strong className="text-red-700">101</strong>.
+        </span>
+        <button
+          type="button"
+          onClick={onOpenLegal}
+          className="cursor-pointer font-extrabold text-red-700 underline underline-offset-4 hover:text-red-800"
+        >
+          תנאי שימוש
+        </button>
+      </div>
     </div>
   );
 }

@@ -40,6 +40,7 @@ interface TopicDetailViewProps {
   onQuizAnswer: (questionId: string, isCorrect: boolean) => void;
   onQuizComplete: (topicId: string, score: number, total: number) => void;
   onToggleSummaryDone: (topicId: string) => void;
+  onOpenLegal: () => void;
 }
 
 const SUB_TABS: { id: TopicSubTab; label: string; icon: typeof Sparkles }[] = [
@@ -63,6 +64,7 @@ export function TopicDetailView({
   onQuizAnswer,
   onQuizComplete,
   onToggleSummaryDone,
+  onOpenLegal,
 }: TopicDetailViewProps) {
   const subTab = activeSubTab;
   const setSubTab = onSubTabChange;
@@ -532,6 +534,7 @@ export function TopicDetailView({
               accentColor={topic.accentColor}
               glossary={glossary}
               onSwitchToSummary={() => setSubTab('full')}
+              onOpenLegal={onOpenLegal}
             />
           )}
         </motion.div>

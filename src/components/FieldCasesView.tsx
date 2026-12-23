@@ -18,6 +18,7 @@ interface FieldCasesViewProps {
   accentColor: string;
   glossary: GlossaryTerm[];
   onSwitchToSummary: () => void;
+  onOpenLegal?: () => void;
 }
 
 type CaseStep = 1 | 2;
@@ -28,6 +29,7 @@ export function FieldCasesView({
   accentColor,
   glossary,
   onSwitchToSummary,
+  onOpenLegal,
 }: FieldCasesViewProps) {
   const [caseIdx, setCaseIdx] = useState(0);
   const [step, setStep] = useState<CaseStep>(1);
@@ -437,6 +439,23 @@ export function FieldCasesView({
           </div>
         </motion.div>
       </AnimatePresence>
+
+      {/* Subtle Unofficial Simulation Disclaimer */}
+      <div className="flex flex-wrap items-center justify-center gap-x-2 gap-y-1 rounded-2xl border border-slate-200/80 bg-white/80 px-4 py-3 text-center text-xs text-slate-600">
+        <span>
+          סימולציית תרגול פרטית ולא רשמית — אינה ייעוץ רפואי. בחירום חייגו{' '}
+          <strong className="text-red-700">101</strong>.
+        </span>
+        {onOpenLegal && (
+          <button
+            type="button"
+            onClick={onOpenLegal}
+            className="cursor-pointer font-extrabold text-red-700 underline underline-offset-4 hover:text-red-800"
+          >
+            תנאי שימוש
+          </button>
+        )}
+      </div>
     </div>
   );
 }

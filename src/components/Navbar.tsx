@@ -1,6 +1,6 @@
 import { BookOpen, CloudUpload, Flame, Home, Layers, Zap } from 'lucide-react';
 import { motion } from 'framer-motion';
-import { MdaStarLogo } from './TopicIcon';
+import { StudyPulseLogo } from './TopicIcon';
 
 export type NavTab = 'home' | 'topics' | 'quick-bite' | 'glossary';
 
@@ -45,7 +45,7 @@ export function Navbar({
             onClick={() => onSelectTab('home')}
             className="flex min-w-0 items-center gap-2.5 text-right transition-transform active:scale-95 sm:gap-3"
           >
-            <MdaStarLogo className="h-9 w-9 shrink-0 drop-shadow-sm sm:h-10 sm:w-10" />
+            <StudyPulseLogo className="h-9 w-9 shrink-0 drop-shadow-sm sm:h-10 sm:w-10" />
             <div className="min-w-0">
               <div className="flex items-center gap-1.5 sm:gap-2">
                 <span className="whitespace-nowrap text-sm font-extrabold tracking-tight text-slate-900 sm:text-lg">
@@ -56,7 +56,7 @@ export function Navbar({
                 </span>
               </div>
               <p className="truncate text-xs font-medium text-slate-600">
-                כיתת היפוקסמיה
+                אתר לימוד פרטי • כיתת היפוקסמיה
                 <span className="hidden sm:inline"> • עודכן {formatHebrewDate(lastUpdated)}</span>
               </p>
             </div>

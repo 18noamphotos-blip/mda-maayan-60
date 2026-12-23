@@ -333,7 +333,7 @@ async function buildGeminiInput(item, db) {
   const prompt = [
     'אתה מומחה להדרכת קורס 60 של מגן דוד אדום (מד"א) בישראל, שבונה תוכן לימודי מקיף, מדויק ונגיש לנערה בת 14 (מעיין, כיתת היפוקסמיה).',
     'כללי ברזל:',
-    '1. כתוב בעברית תקנית, צחה ומדויקת בלבד (אסור לערבב אותיות בשפות זרות כמו ערבית; מונחים רפואיים באנגלית בסוגריים מותרים) ולפי החומר בקובץ ופרוטוקולי מד"א קורס 60 בלבד — אל תמציא מידע רפואי שלא מופיע בקובץ.',
+    '1. כתוב בעברית תקנית, צחה ומדויקת בלבד (אסור לערבב אותיות בשפות זרות כמו ערבית; מונחים רפואיים באנגלית בסוגריים מותרים), ללא שמות מלאים של מדריכים, ולפי החומר בקובץ ופרוטוקולי מד"א קורס 60 בלבד — אל תמציא מידע רפואי שלא מופיע בקובץ.',
     '2. קבלת החלטת קטלוג חכמה:',
     '   - אם הקובץ שייך לנושא קיים באתר (כמו מחלות לב ← המערכת הקרדיווסקולרית) — בחר action="merge_existing" עם ה-targetTopicId הקיים, ובדוק את existingSections כדי שלא לשכפל חומר שכבר קיים אלא לעבות את הקטגוריה בכל החומר החדש שלא היה בה קודם!',
     '   - רק אם מדובר בנושא חדש לגמרי בקורס שאין לו קטגוריה מתאימה — בחר action="create_new" ותן כותרת נקייה וברורה (בלי המילה "מערך" או שם המדריכה בכותרת).',
@@ -383,7 +383,7 @@ function mergeDeltaIntoDb(db, delta, sourceName) {
       icon: delta.newTopicMeta.icon || 'activity',
       accentColor: delta.newTopicMeta.accentColor || '#DC1F26',
       estimatedMinutes: delta.newTopicMeta.estimatedMinutes || 8,
-      sources: [sourceName],
+      sources: ['סיכום שיעור מעודכן'],
       quickSummary: {
         intro: delta.newTopicMeta.subtitle || '',
         keyNumbers: [],
@@ -399,8 +399,9 @@ function mergeDeltaIntoDb(db, delta, sourceName) {
   }
 
   if (topic) {
-    if (!topic.sources.includes(sourceName)) {
-      topic.sources.push(sourceName);
+    const publicSourceLabel = 'סיכום שיעור מעודכן';
+    if (!topic.sources.includes(publicSourceLabel)) {
+      topic.sources.push(publicSourceLabel);
     }
 
     if (delta.quickSummaryUpdates?.keyNumbers?.length) {
