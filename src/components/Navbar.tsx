@@ -49,15 +49,14 @@ export function Navbar({
             <div className="min-w-0">
               <div className="flex items-center gap-1.5 sm:gap-2">
                 <span className="whitespace-nowrap text-sm font-extrabold tracking-tight text-slate-900 sm:text-lg">
-                  מד"א קורס 60
+                  קורס מד&quot;א — אתר לימוד פרטי
                 </span>
                 <span className="shrink-0 whitespace-nowrap rounded-full bg-red-50 px-2 py-0.5 text-xs font-bold text-red-700 ring-1 ring-red-200/80">
                   מעיין
                 </span>
               </div>
               <p className="truncate text-xs font-medium text-slate-600">
-                אתר לימוד פרטי • כיתת היפוקסמיה
-                <span className="hidden sm:inline"> • עודכן {formatHebrewDate(lastUpdated)}</span>
+                עודכן {formatHebrewDate(lastUpdated)}
               </p>
             </div>
           </button>

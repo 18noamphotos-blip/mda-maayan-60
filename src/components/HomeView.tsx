@@ -6,7 +6,6 @@ import {
   ChevronLeft,
   Layers,
   Siren,
-  Sparkles,
   Target,
   Zap,
 } from 'lucide-react';
@@ -56,11 +55,7 @@ export function HomeView({
 
           <div className="relative z-10 flex flex-col justify-between gap-6 lg:flex-row lg:items-center">
             <div className="max-w-xl">
-              <div className="inline-flex items-center gap-2 rounded-full bg-white/15 px-3.5 py-1 text-xs font-bold backdrop-blur-xs">
-                <Sparkles className="h-3.5 w-3.5 text-amber-300" />
-                {data.className} • {data.sourceFilesCount} קבצי קורס מעודכנים
-              </div>
-              <h1 className="mt-3.5 text-3xl font-black tracking-tight sm:text-4xl">
+              <h1 className="text-3xl font-black tracking-tight sm:text-4xl">
                 היי {data.studentName} 👋 מוכנה ל-5 דקות מד"א?
               </h1>
               <p className="mt-2 text-sm leading-relaxed text-white/95 sm:text-base">
