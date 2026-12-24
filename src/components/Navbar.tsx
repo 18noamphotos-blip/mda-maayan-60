@@ -38,25 +38,27 @@ export function Navbar({
   return (
     <>
       {/* Sticky Top Header */}
-      <header className="sticky top-0 z-40 border-b border-slate-200/80 bg-white/85 backdrop-blur-xl">
-        <div className="mx-auto flex h-16 max-w-6xl items-center justify-between px-4 sm:px-6">
+      <header className="sticky top-0 z-40 select-none border-b border-slate-200/80 bg-white/85 backdrop-blur-xl">
+        <div className="mx-auto flex h-16 max-w-6xl items-center justify-between gap-2 px-3 sm:px-6">
           <button
             type="button"
             onClick={() => onSelectTab('home')}
-            className="flex min-w-0 items-center gap-2.5 text-right transition-transform active:scale-95 sm:gap-3"
+            className="flex min-w-0 flex-1 items-center gap-2 overflow-hidden text-right transition-transform active:scale-95 sm:flex-initial sm:gap-3"
           >
             <StudyPulseLogo className="h-9 w-9 shrink-0 drop-shadow-sm sm:h-10 sm:w-10" />
             <div className="min-w-0">
-              <div className="flex items-center gap-1.5 sm:gap-2">
-                <span className="whitespace-nowrap text-sm font-extrabold tracking-tight text-slate-900 sm:text-lg">
-                  קורס מד&quot;א — אתר לימוד פרטי
+              <div className="flex min-w-0 items-center gap-1.5 sm:gap-2">
+                <span className="truncate text-sm font-extrabold tracking-tight text-slate-900 sm:text-lg">
+                  קורס מד&quot;א
+                  <span className="hidden sm:inline"> — אתר לימוד פרטי</span>
                 </span>
-                <span className="shrink-0 whitespace-nowrap rounded-full bg-red-50 px-2 py-0.5 text-xs font-bold text-red-700 ring-1 ring-red-200/80">
+                <span className="shrink-0 whitespace-nowrap rounded-full bg-red-50 px-2 py-0.5 text-[11px] font-bold text-red-700 ring-1 ring-red-200/80 sm:text-xs">
                   מעיין
                 </span>
               </div>
-              <p className="truncate text-xs font-medium text-slate-600">
-                עודכן {formatHebrewDate(lastUpdated)}
+              <p className="truncate text-[11px] font-medium text-slate-600 sm:text-xs">
+                <span className="sm:hidden">אתר לימוד פרטי</span>
+                <span className="hidden sm:inline">עודכן {formatHebrewDate(lastUpdated)}</span>
               </p>
             </div>
           </button>
@@ -102,7 +104,7 @@ export function Navbar({
             <button
               type="button"
               onClick={onOpenMaterials}
-              className="flex min-h-[40px] shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full bg-red-50 px-3.5 py-2 text-xs font-extrabold text-red-700 ring-1 ring-red-200/80 transition hover:bg-[#DC1F26] hover:text-white active:scale-95"
+              className="flex min-h-[40px] shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full bg-red-50 px-3 py-2 text-xs font-extrabold text-red-700 ring-1 ring-red-200/80 transition hover:bg-[#DC1F26] hover:text-white active:scale-95 sm:px-3.5"
               title="העלאת קובץ חדש או סנכרון מ-Google Drive"
             >
               <CloudUpload className="h-4 w-4 shrink-0" aria-hidden="true" />
