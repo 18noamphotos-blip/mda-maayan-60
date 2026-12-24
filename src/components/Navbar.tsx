@@ -48,12 +48,9 @@ export function Navbar({
             <StudyPulseLogo className="h-9 w-9 shrink-0 drop-shadow-sm sm:h-10 sm:w-10" />
             <div className="min-w-0">
               <div className="flex min-w-0 items-center gap-1.5 sm:gap-2">
-                <span className="truncate text-sm font-extrabold tracking-tight text-slate-900 sm:text-lg">
+                <span className="whitespace-nowrap text-sm font-extrabold tracking-tight text-slate-900 sm:truncate sm:text-lg">
                   קורס מד&quot;א
                   <span className="hidden sm:inline"> — אתר לימוד פרטי</span>
-                </span>
-                <span className="shrink-0 whitespace-nowrap rounded-full bg-red-50 px-2 py-0.5 text-[11px] font-bold text-red-700 ring-1 ring-red-200/80 sm:text-xs">
-                  מעיין
                 </span>
               </div>
               <p className="truncate text-[11px] font-medium text-slate-600 sm:text-xs">
